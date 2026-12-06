@@ -9,6 +9,7 @@ LAYERS = {
     "Walls-Ext-Framing":   ((0.86, 0.72, 0.50), 1.0),
     "Walls-Ext-Drywall":   ((0.98, 0.98, 0.97), 1.0),
     "Walls-Interior":    ((0.97, 0.97, 0.95), 1.0),
+    "Walls-Shed":        ((0.80, 0.77, 0.70), 1.0),   # unheated 2x6 shed walls with siding
     "Finish-Studio-Walls":   ((0.82, 0.71, 0.55), 1.0),   # tan paint
     "Finish-Studio-Ceiling": ((0.98, 0.98, 0.97), 1.0),   # white paint
     "Floors":            ((0.78, 0.66, 0.50), 1.0),

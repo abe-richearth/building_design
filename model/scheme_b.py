@@ -5,6 +5,9 @@ face north and south. The north gable is glazed for studio north light; the
 south gable has loading doors and a hoist beam for getting the press upstairs.
 A 15' shed dormer on the east roof starts at the ridge and lifts the east side
 of the studio, with a band of clerestory windows over the stair and work tables.
+The studio is reached from the north: its own door opens onto a stair that rises
+south along the east wall. A 13' x 15' storage shed with 10' clear inside sits
+against the north wall, west of the studio door.
 
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
 building, top of ground-floor slab.
@@ -46,37 +49,50 @@ STAIR_X0 = LENGTH - EXT_WALL - 3.625   # studio stair runs up the east wall
 RISERS = 16
 RISE = FLOOR2 / RISERS                 # 7"
 TREAD = 10 / 12
-STAIR_Y0 = 4.0
-STAIR_Y1 = STAIR_Y0 + (RISERS - 1) * TREAD
+STAIR_Y0 = 26.0                        # first riser; the stair climbs south from the north door
+STAIR_Y1 = STAIR_Y0 - (RISERS - 1) * TREAD   # top riser, at the studio landing
+HALL_WALL = STAIR_Y1 - INT_WALL         # stair hall / mech room wall (south face)
+
+# Storage shed against the north wall, west of the studio door
+SHED_X = (0.0, 13.0)                    # east-west extent
+SHED_DEPTH = 15.0                       # north-south
+SHED_CLEAR = 10.0                       # usable height, at the low (north) side
+SHED_WALL = 0.5                         # 2x6 framing and siding, unheated
+SHED_SLOPE = 0.25 / 12                  # low-slope membrane roof, draining north
+SHED_ROOF_THICK = 0.75
+SHED_OVERHANG = 1.0
+PLAN_EXTRA_NORTH = SHED_DEPTH + 5.0     # plans reach far enough north to show it and its door swings
 
 _W, _N, _E = EXT_WALL, DEPTH - EXT_WALL, LENGTH - EXT_WALL
 _SP = STAIR_X0 - INT_WALL               # ADU side of the stair partition
 _X = 19.5                               # bedroom / bath wall (south face)
-_WET = (15.5, 22.5)                     # studio wet room: SW corner of its walls
+_WET = (14.5, 21.5)                     # studio wet room: SW corner of its walls (over the bath)
 
 ROOMS = [
     ("ground", "Living / Kitchen", (_W, _W, _SP, _X), []),
     ("ground", "Bedroom", (_W, _X + INT_WALL, 12.0, _N), []),
     ("ground", "Bath", (12.375, _X + INT_WALL, _SP, _N), []),
-    ("ground", "Studio stair", (STAIR_X0, _W, _E, 18.5), []),
-    ("ground", "Mech / storage", (STAIR_X0, 18.875, _E, _N), []),
+    ("ground", "Studio stair", (STAIR_X0, STAIR_Y1, _E, _N), []),
+    ("ground", "Mech / storage", (STAIR_X0, _W, _E, HALL_WALL), []),
+    ("ground", "Storage shed", (SHED_X[0] + SHED_WALL, DEPTH, SHED_X[1] - SHED_WALL,
+                                DEPTH + SHED_DEPTH - SHED_WALL), []),
     ("upper", "Print Studio", (_W, _W, _SP, _N), [(_WET[0], _WET[1], _SP, _N)]),
-    ("upper", "Wet room", (_WET[0] + INT_WALL, _WET[1] + INT_WALL, _E, _N), []),
-    ("upper", "Landing", (STAIR_X0, STAIR_Y1, _E, _WET[1]), []),
+    ("upper", "Wet room", (_WET[0] + INT_WALL, _WET[1] + INT_WALL, _SP, _N), []),
+    ("upper", "Landing", (STAIR_X0, _W, _E, STAIR_Y1), []),
 ]
 LABEL_AT = {
     "Living / Kitchen": (8.5, 12.0),
     "Bath": (16.6, 24.6),
-    "Studio stair": (22.4, 12.0),
-    "Mech / storage": (22.4, 23.5),
+    "Studio stair": (22.4, 21.5),
+    "Mech / storage": (22.4, 7.0),
     "Print Studio": (9.0, 14.4),
-    "Wet room": (19.0, 25.2),
+    "Wet room": (17.4, 25.8),
 }
 LABEL_VERTICAL = {"Studio stair", "Mech / storage", "Landing"}
 
 ZONES = [
     ("Press clearance", (1.5, 16.2, 13.5, 23.2)),
-    ("Dirty zone", (2.0, 24.0, 15.25, _N)),
+    ("Dirty zone", (2.0, 24.0, 14.25, _N)),
     ("Clean zone", (_W + 0.1, 1.0, 14.0, 13.5)),
 ]
 
@@ -92,8 +108,10 @@ def build():
     u = FLOOR2
 
     # --- site & slab ---------------------------------------------------------
-    E.append(box("Ground", "Site", -24, -22, -0.55, L + 24, D + 18, -0.5))
-    E.append(box("Path to studio stair", "Slab", 20.5, -10, -0.5, 24.5, 0, -0.05))
+    E.append(box("Ground", "Site", -24, -22, -0.55, L + 24, D + SHED_DEPTH + 18, -0.5))
+    E.append(box("Path to studio door", "Slab", 20.5, D, -0.5, 24.5, D + SHED_DEPTH + 6, -0.05))
+    E.append(box("Apron at shed doors", "Slab", SHED_X[0] + 2, D + SHED_DEPTH, -0.5,
+                 SHED_X[1] - 2, D + SHED_DEPTH + 5, -0.05))
     E.append(box("Path to ADU entry", "Slab", -10, 9.0, -0.5, 0, 14.0, -0.05))
     E.append(box("Ground floor slab", "Slab", 0, 0, -0.5, L, D, 0, level="ground"))
 
@@ -101,17 +119,18 @@ def build():
     south = [
         O(2, 8, 2, 7.5, name="Living south window 1"),
         O(10, 17, 2, 7.5, name="Living south window 2"),
-        O(21, 24, 0, 7, "door", "+b", name="Studio entry door"),
+        O(21, 24, 0, 7, "door", "+b", name="Mech room door"),
         O(3, 7, u + 2.5, u + 5.25, name="Studio south window"),
         O(9.5, 15.5, u, PLATE, "door", "+d", name="Studio loading doors (pair, 6')"),
         O(21.5, 23.5, u + 2.5, u + 5.25, name="Stair window"),
     ]
     north = [
-        O(3, 8, 2.5, 7, name="Bedroom north window"),
         O(15, 18, 5, 7, name="Bath window"),
+        O(21, 24, 0, 7, "door", "-b", name="Studio entry door"),
         O(2.5, 7, u + 2.5, u + 5.25, name="Studio north window 1"),
         O(8.5, 13.5, u + 2.5, u + 5.25, name="Studio north window 2"),
-        O(17, 21, u + 3.5, u + 5.25, name="Wet room window"),
+        O(16, 19.5, u + 3.5, u + 5.25, name="Wet room window"),
+        O(21.25, 23.75, u + 2.5, u + 5.25, name="Stair hall upper window"),
     ]
     west = [
         O(3, 9, 2, 7.5, name="Living west window"),
@@ -122,9 +141,9 @@ def build():
         O(9, 13, u + 3.75, u + 5.25, name="Studio west window 2"),
     ]
     east = [
-        O(9, 12, 4, 7, name="Stair hall window"),
-        O(24, 27, 0, 7, "door", "-a", name="Mech room door"),
-        O(9, 13, u + 2.5, u + 5.25, name="Stair upper window"),
+        O(9, 12, 4, 7, name="Mech room window"),
+        O(26.25, 28.5, 3, 7, name="Stair hall window"),
+        O(9, 13, u + 2.5, u + 5.25, name="Landing window"),
     ]
     sides = [
         walls.Side("South wall", "x", 0, +1, L, south),
@@ -148,8 +167,9 @@ def build():
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
     E.append(box("Studio floor (16\" deep, sized for the press)", "Floors",
                  _W, _W, z0, STAIR_X0, _N, z1, level="upper"))
-    E.append(box("Studio floor at landing", "Floors", STAIR_X0, STAIR_Y1, z0, _E, _N, z1,
+    E.append(box("Studio floor at landing", "Floors", STAIR_X0, _W, z0, _E, STAIR_Y1, z1,
                  level="upper"))
+    E += shed()
 
     # --- roof: ridge north-south ------------------------------------------------------
     t = ROOF_THICK
@@ -166,8 +186,8 @@ def build():
     g, iw, top = "ground", INT_WALL, FLOOR2 - FLOOR_THICK
     E += wall("Stair partition (1-hr, ADU / studio)", "Walls-Interior", "y", _W, _N,
               _SP, STAIR_X0, 0, top, level=g)
-    E += wall("Stair hall end wall", "Walls-Interior", "x", STAIR_X0, _E, 18.5, 18.875, 0, top,
-              level=g)
+    E += wall("Stair hall end wall", "Walls-Interior", "x", STAIR_X0, _E, HALL_WALL, STAIR_Y1,
+              0, top, level=g)
     E += wall("Bedroom / bath south wall", "Walls-Interior", "x", _W, _SP, _X, _X + iw, 0, top,
               [O(9.0, 11.67, 0, 7, "door", "+a", name="Bedroom door"),
                O(14.0, 16.5, 0, 7, "door", "+a", name="Bath door")], g)
@@ -176,34 +196,33 @@ def build():
 
     # --- upper floor partitions (studio) -----------------------------------------------
     up = "upper"
-    E += wall("Stair guard wall (42\")", "Walls-Interior", "y", _W, STAIR_Y1, _SP, STAIR_X0,
+    E += wall("Stair guard wall (42\")", "Walls-Interior", "y", STAIR_Y1, _WET[1], _SP, STAIR_X0,
               u, u + 3.5, level=up)
     wx, wy = _WET
-    # wet room ceiling is flat at 7'-6" until it meets the roof slope, then follows it
-    hc = u + 7.5
-    x_meet = L - (hc - PLATE) / PITCH
-    z_roof = PLATE + PITCH * (L - _E)
-    E.append(prism("Wet room south wall", "Walls-Interior",
-                   [(wx, wy, u), (_E, wy, u), (_E, wy, z_roof), (x_meet, wy, hc), (wx, wy, hc)],
-                   (0, iw, 0), level=up))
+    hc = u + 7.5                                  # wet room ceiling, 7'-6"
+    E += wall("Wet room south wall", "Walls-Interior", "x", wx, _SP, wy, wy + iw, u, hc, level=up)
     E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, hc,
-              [O(23.5, 26.5, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
-    E.append(prism("Wet room ceiling (keeps fumes in)", "Finish-Studio-Ceiling",
-                   [(wx + iw, wy + iw, hc), (x_meet, wy + iw, hc), (_E, wy + iw, z_roof),
-                    (_E, wy + iw, z_roof - 0.1), (x_meet, wy + iw, hc - 0.1),
-                    (wx + iw, wy + iw, hc - 0.1)], (0, _N - wy - iw, 0)))
+              [O(22.25, 25.25, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
+    E += wall("Wet room east wall (over the stair)", "Walls-Interior", "y", wy, _N, _SP, STAIR_X0,
+              u, hc, level=up)
+    E.append(box("Wet room ceiling (keeps fumes in)", "Finish-Studio-Ceiling",
+                 wx + iw, wy + iw, hc - 0.1, _SP, _N, hc))
 
-    # --- stair (studio only, from its own door on the south) ---------------------------
+    # --- stair (studio only, from its own door on the north, climbing south) ------------
     sx0, sx1 = STAIR_X0, _E
     for i in range(RISERS - 1):
-        y = STAIR_Y0 + i * TREAD
-        E.append(box(f"Tread {i + 1}", "Stair", sx0, y, (i + 1) * RISE - 0.15,
-                     sx1, y + TREAD + 0.08, (i + 1) * RISE, level=g if i < 6 else None))
+        y = STAIR_Y0 - (i + 1) * TREAD
+        E.append(box(f"Tread {i + 1}", "Stair", sx0, y - 0.08, (i + 1) * RISE - 0.15,
+                     sx1, y + TREAD, (i + 1) * RISE, level=g if i < 6 else None))
     E.append(prism("Stair stringer", "Stair",
                    [(sx1 - 0.15, STAIR_Y0, 0), (sx1 - 0.15, STAIR_Y1, FLOOR2 - RISE),
                     (sx1 - 0.15, STAIR_Y1, FLOOR2), (sx1 - 0.15, STAIR_Y0, RISE)],
                    (0.15, 0, 0)))
-    E.append(box("Handrail", "Stair", sx0 + 0.05, STAIR_Y0, 3.0, sx0 + 0.2, STAIR_Y1, 3.15))
+    rail = 2.83                                   # 34" above the tread nosings
+    E.append(prism("Handrail", "Stair",
+                   [(sx0 + 0.05, STAIR_Y0, RISE + rail), (sx0 + 0.05, STAIR_Y1, FLOOR2 - RISE + rail),
+                    (sx0 + 0.05, STAIR_Y1, FLOOR2 - RISE + rail + 0.15),
+                    (sx0 + 0.05, STAIR_Y0, RISE + rail + 0.15)], (0.15, 0, 0)))
 
     # --- ADU furniture -------------------------------------------------------------------
     f = "ADU-Furniture"
@@ -221,7 +240,7 @@ def build():
     E.append(box("Toilet", f, 18.6, 23.5, 0, 20.15, 25.8, 1.4, level=g))
     E.append(box("Vanity", f, 18.4, 20.0, 0, 20.2, 23.0, 2.8, level=g))
     E.append(box("Stacked washer/dryer", f, 12.4, 23.5, 0, 14.9, 26.0, 6, level=g))
-    E.append(box("Heat pump water heater", f, 22.0, 27.0, 0, 23.5, 28.5, 5.5, level=g))
+    E.append(box("Heat pump water heater", f, 22.25, 10.0, 0, 23.75, 11.5, 5.5, level=g))
 
     # --- studio equipment ----------------------------------------------------------------
     s = "Studio-Equipment"
@@ -236,12 +255,12 @@ def build():
     E.append(box("Flat files 2", s, _W + 0.1, 7.5, u, _W + 3.75, 12.0, u + 3.5, level=up))
     E.append(box("Clean work table", s, 6.5, 8.0, u, 12.5, 12.0, u + 3, level=up))
     E.append(box("Drying rack", s, _SP - 1.85, 3.0, u, _SP - 0.1, 8.0, u + 5, level=up))
-    E.append(box("Deep sink (5' stainless)", s, 16.5, _N - 2.1, u, 21.5, _N - 0.1, u + 3,
+    E.append(box("Deep sink (5' stainless)", s, 15.1, _N - 2.1, u, 20.1, _N - 0.1, u + 3,
                  level=up))
-    E.append(box("Fume hood base", s, _E - 2.1, 24.0, u, _E - 0.1, 27.0, u + 3, level=up))
-    E.append(box("Fume hood (ducted)", s, _E - 2.1, 24.0, u + 3, _E - 0.1, 27.0, u + 6.25,
+    E.append(box("Fume hood base", s, _SP - 2.1, 22.25, u, _SP - 0.1, 25.25, u + 3, level=up))
+    E.append(box("Fume hood (ducted)", s, _SP - 2.1, 22.25, u + 3, _SP - 0.1, 25.25, u + 7,
                  level=up))
-    E.append(box("Fume hood exhaust duct", s, _E - 1.45, 25.15, u + 6.25, _E - 0.75, 25.85, PLATE + 3.0))
+    E.append(box("Fume hood exhaust duct", s, _SP - 1.45, 23.4, u + 7, _SP - 0.75, 24.1, u + 11))
     E.append(box("Hoist beam (1/2-ton trolley, for the press)", s,
                  L / 2 - 0.25, -4.0, RIDGE - 1.45, L / 2 + 0.25, 3.0, RIDGE - 0.85))
     E.append(box("Loading door guard rail (removable)", "Doors", 9.5, -0.35, u + 3.0, 15.5, -0.2,
@@ -294,6 +313,32 @@ def dormer():
     return E
 
 
+def shed():
+    """Unheated storage shed against the north wall: 2x6 walls, a low-slope
+    roof falling north, a pair of 4' doors on the north face, 10' clear at
+    the low side."""
+    E = []
+    D = DEPTH
+    x0, x1 = SHED_X
+    yn = D + SHED_DEPTH                          # outside face of the shed's north wall
+    t, w, g = SHED_ROOF_THICK, SHED_WALL, "ground"
+    under = lambda y: SHED_CLEAR + (yn - w - y) * SHED_SLOPE   # noqa: E731  roof underside
+
+    E.append(box("Shed slab", "Slab", x0, D, -0.5, x1, yn, 0, level=g))
+    for nm, xa in (("Shed west wall", x0), ("Shed east wall", x1 - w)):
+        E.append(prism(nm, "Walls-Shed", [(xa, D, 0), (xa, yn - w, 0), (xa, yn - w, under(yn - w)),
+                                          (xa, D, under(D))], (w, 0, 0), level=g))
+    E += wall("Shed north wall", "Walls-Shed", "x", x0, x1, yn - w, yn, 0, under(yn - w),
+              [O(x0 + 2.5, x1 - 2.5, 0, 8, "door", "+d", name="Shed doors (pair of 4', 8' tall)")],
+              level=g)
+    xa, xb = x0 - SHED_OVERHANG, x1 + SHED_OVERHANG
+    yb = yn + SHED_OVERHANG
+    E.append(prism("Shed roof (membrane, 1/4:12 falling north)", "Roof",
+                   [(xa, D, under(D)), (xa, yb, under(yb)), (xa, yb, under(yb) + t),
+                    (xa, D, under(D) + t)], (xb - xa, 0, 0)))
+    return E
+
+
 SKIN = 0.02   # thickness of a paint "skin" laid on a finished surface (about 1/4")
 
 
@@ -342,19 +387,17 @@ def finishes(sides):
 
     # interior partitions in the studio, both faces
     iw = INT_WALL
-    E += skin("Stair guard wall paint (studio side)", "y", _W, STAIR_Y1, _SP, -1, u, u + 3.5)
-    E += skin("Stair guard wall paint (stair side)", "y", _W, STAIR_Y1, STAIR_X0, +1, u, u + 3.5)
+    E += skin("Stair guard wall paint (studio side)", "y", STAIR_Y1, _WET[1], _SP, -1, u, u + 3.5)
+    E += skin("Stair guard wall paint (stair side)", "y", STAIR_Y1, _WET[1], STAIR_X0, +1, u, u + 3.5)
     wx, wy = _WET
     hc = u + 7.5
-    x_meet = L - (hc - PLATE) / PITCH
-    z_roof = PLATE + PITCH * (L - _E)
-    for nm, y in (("studio side", wy - SKIN), ("wet room side", wy + iw)):
-        E.append(prism(f"Wet room south wall paint ({nm})", tan,
-                       [(wx, y, u), (_E, y, u), (_E, y, z_roof), (x_meet, y, hc), (wx, y, hc)],
-                       (0, SKIN, 0), level=up))
-    door = [O(23.5, 26.5, u, u + 7)]
+    E += skin("Wet room south wall paint (studio side)", "x", wx, _SP, wy, -1, u, hc)
+    E += skin("Wet room south wall paint (wet room side)", "x", wx + iw, _SP, wy + iw, +1, u, hc)
+    door = [O(22.25, 25.25, u, u + 7)]
     E += skin("Wet room west wall paint (studio side)", "y", wy + iw, _N, wx, -1, u, hc, door)
     E += skin("Wet room west wall paint (wet room side)", "y", wy + iw, _N, wx + iw, +1, u, hc, door)
+    E += skin("Wet room east wall paint (wet room side)", "y", wy + iw, _N, _SP, -1, u, hc)
+    E += skin("Wet room east wall paint (stair side)", "y", wy, _N, STAIR_X0, +1, u, hc)
 
     # ceiling: the underside of the roof planes and of the dormer roof
     def ceiling(nm, x0, x1, z_at, y0, y1):
@@ -418,7 +461,7 @@ def exposed_framing():
 
 def summary():
     gross = LENGTH * DEPTH
-    stair = (LENGTH - _SP) * (18.875)            # studio stair hall on the ground floor
+    stair = (LENGTH - _SP) * (DEPTH - HALL_WALL)  # studio stair hall on the ground floor
     return {
         "footprint": f"{DEPTH:g}' N-S x {LENGTH:g}' E-W",
         "gross_per_floor": gross,
@@ -430,6 +473,8 @@ def summary():
         "studio_peak": RIDGE - FLOOR2 - 0.8,
         "ridge_height": RIDGE + ROOF_THICK,
         "roof_pitch": f"{int(PITCH * 12)}:12",
+        "shed": f"{SHED_X[1] - SHED_X[0]:g}' E-W x {SHED_DEPTH:g}' N-S",
+        "shed_clear": SHED_CLEAR,
         "dormer_width": DORMER_W,
         "dormer_pitch": f"{int(DORMER_PITCH * 12)}:12",
         "dormer_face": DORMER_TOP - PLATE,
@@ -463,14 +508,19 @@ def brief():
   of the studio goes from {s['plain_east_height']:g} ft at the wall to about
   {s['dormer_east_height']:.1f} ft, over the stair, landing and paper prep table, and a band of
   three clerestory windows brings in morning light.</p>
-  <p>The studio has its own door and enclosed stair on the east side and never connects to the
-  ADU. Wet work is in a closed room in the northeast corner, directly over the ADU bath, so drains
+  <p>The studio has its own door on the north side, at the east end. Inside, an enclosed stair
+  climbs south along the east wall to a landing at the south end of the studio; it never connects
+  to the ADU. Wet work is in a closed room on the north side, directly over the ADU bath, so drains
   stack and the fume-hood duct runs straight up.</p>
+  <p>A {s['shed']} storage shed with {s['shed_clear']:g} ft clear inside sits against the north
+  wall, west of the studio door, with a pair of 4' doors facing north. Its roof falls gently north
+  and stays below the studio's north windows.</p>
 </div>
 <div>
   <h2>Key numbers</h2>
   <table>
     <tr><td>Footprint</td><td class="n">{s['footprint']}</td></tr>
+    <tr><td>Storage shed (north side)</td><td class="n">{s['shed']}, {s['shed_clear']:g} ft clear</td></tr>
     <tr><td>Gross area per floor</td><td class="n">{s['gross_per_floor']:,.0f} sf</td></tr>
     <tr><td>ADU (gross, excl. studio stair)</td><td class="n">{s['adu_gross']:,.0f} sf</td></tr>
     <tr><td>Studio (gross, incl. stair opening)</td><td class="n">{s['studio_gross']:,.0f} sf</td></tr>
@@ -535,7 +585,8 @@ def brief():
     <li><b>Your press.</b> Make, bed size and weight decide the floor structure and how we lift it.</li>
     <li><b>Who uses the studio?</b> If it's only you and you live in the ADU, sharing the bath is fine.
     If others will work there, it needs its own WC.</li>
-    <li><b>Site.</b> Which way is the street? I assumed south, with the ADU entry on the west.</li>
+    <li><b>Site.</b> The studio and the shed are now reached from the north and the ADU from the
+    west. Is the north side where the driveway or alley is?</li>
     <li><b>Height limit.</b> Do you know your city's ADU height cap?</li>
   </ol>
 </div>

@@ -184,12 +184,13 @@ def _fmt_ft(v):
 
 
 def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=False,
-             vertical=()):
+             vertical=(), extra_north=0.0):
+    """`extra_north` widens the sheet north of the building, e.g. for an attached shed."""
     lv = levels[level]
     f, c = lv["floor"], lv["cut"]
     pad_l, pad_t, pad_r, pad_b = 4.0, 5.0, 4.0, 5.5
-    W, H = length + pad_l + pad_r, depth + pad_t + pad_b
-    Y = lambda y: depth - y + pad_t    # noqa: E731  svg y grows downward; north is up
+    W, H = length + pad_l + pad_r, depth + extra_north + pad_t + pad_b
+    Y = lambda y: depth + extra_north - y + pad_t    # noqa: E731  svg y grows downward; north is up
     X = lambda x: x + pad_l            # noqa: E731
 
     def rect(lo, hi, cls, title=None):

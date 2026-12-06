@@ -36,7 +36,7 @@ def build(name, sc):
     plans = {}
     for lvl in sc.LEVELS:
         args = (els, sc.ROOMS, sc.LEVELS, sc.LABEL_AT, lvl, sc.LENGTH, sc.DEPTH)
-        kw = {"vertical": sc.LABEL_VERTICAL}
+        kw = {"vertical": sc.LABEL_VERTICAL, "extra_north": getattr(sc, "PLAN_EXTRA_NORTH", 0.0)}
         (out / f"plan-{lvl}.svg").write_text(export.plan_svg(*args, **kw))
         plans[lvl] = export.plan_svg(*args, inline=True, **kw)
 
