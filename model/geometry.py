@@ -22,13 +22,15 @@ import numpy as np
 class Element:
     name: str
     layer: str
-    kind: str                       # "box" or "prism"
-    polygon: list                   # base polygon, list of (x, y, z)
-    vector: tuple                   # sweep vector
-    meta: dict = field(default_factory=dict)
+    kind: str                       # "box", "prism" or "mesh"
+    polygon: list                   # base polygon, list of (x, y, z); a mesh's vertices
+    vector: tuple                   # sweep vector; (0, 0, 0) for a mesh
+    meta: dict = field(default_factory=dict)   # a mesh keeps its triangles in meta["faces"]
 
     # ---- mesh -----------------------------------------------------------
     def mesh(self):
+        if self.kind == "mesh":
+            return np.array(self.polygon, dtype=float), np.array(self.meta["faces"], dtype=int)
         base = np.array(self.polygon, dtype=float)
         top = base + np.array(self.vector, dtype=float)
         n = len(base)
@@ -109,6 +111,34 @@ def box(name, layer, x0, y0, z0, x1, y1, z1, **meta):
 def prism(name, layer, polygon, vector, **meta):
     return Element(name, layer, "prism", [tuple(map(float, p)) for p in polygon],
                    tuple(map(float, vector)), meta)
+
+
+def loft(name, layer, rings, **meta):
+    """Closed smooth solid through a sequence of rings (each a list of the same
+    number of (x, y, z) points, in matching order). The ends are capped with a
+    fan to the ring centre; taper the end rings to a point for a rounded end.
+    Used for organic shapes, such as the scale figure."""
+    n = len(rings[0])
+    verts = [tuple(map(float, p)) for ring in rings for p in ring]
+    faces = []
+    for r in range(len(rings) - 1):
+        a, b = r * n, (r + 1) * n
+        for i in range(n):
+            j = (i + 1) % n
+            faces += [(a + i, a + j, b + j), (a + i, b + j, b + i)]
+    for r, flip in ((0, True), (len(rings) - 1, False)):
+        c = len(verts)
+        verts.append(tuple(np.mean(np.array(rings[r], dtype=float), axis=0)))
+        for i in range(n):
+            j = (i + 1) % n
+            f = (c, r * n + j, r * n + i) if flip else (c, r * n + i, r * n + j)
+            faces.append(f)
+    v = np.array(verts)
+    vol = sum(np.dot(v[a], np.cross(v[b], v[c])) for a, b, c in faces)
+    if vol < 0:
+        faces = [(a, c, b) for a, b, c in faces]
+    meta = dict(meta, faces=faces)
+    return Element(name, layer, "mesh", verts, (0.0, 0.0, 0.0), meta)
 
 
 def cylinder_y(name, layer, cx, cz, r, y0, y1, sides=20, **meta):

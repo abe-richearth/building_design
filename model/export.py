@@ -32,7 +32,18 @@ def write_3dm(elements, layers, path):
         attr = r.ObjectAttributes()
         attr.Name = e.name
         attr.LayerIndex = index[e.layer]
-        # every element is a planar profile swept along a vector
+        if e.kind == "mesh":                      # organic shapes: a closed Rhino mesh
+            v, f = e.mesh()
+            m = r.Mesh()
+            for x, y, z in v:
+                m.Vertices.Add(float(x), float(y), float(z))
+            for a, b, c in f:
+                m.Faces.AddFace(int(a), int(b), int(c))
+            m.Normals.ComputeNormals()
+            m.Compact()
+            model.Objects.Add(m, attr)
+            continue
+        # every other element is a planar profile swept along a vector
         pts = [r.Point3d(*map(float, p)) for p in e.polygon]
         pts.append(pts[0])
         vec = np.array(e.vector, dtype=float)

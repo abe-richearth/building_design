@@ -328,7 +328,7 @@ const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 31);
 const groups = {}, mats = {};
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x2a2f38, transparent: true, opacity: 0.55, clippingPlanes: [cutPlane] });
 const pickables = [];
-const NO_EDGES = new Set(['Site', 'Walls-Ext-Sheathing', 'Walls-Ext-Cellulose', 'Walls-Ext-Drywall', 'Walls-Interior', 'Floors', 'Slab']);
+const NO_EDGES = new Set(['Scale-Figure', 'Site', 'Walls-Ext-Sheathing', 'Walls-Ext-Cellulose', 'Walls-Ext-Drywall', 'Walls-Interior', 'Floors', 'Slab']);
 
 for (const [name, L] of Object.entries(DATA.layers)) {
   const g = new THREE.Group(); g.name = name; groups[name] = g; scene.add(g);
@@ -346,7 +346,8 @@ for (const o of DATA.objects) {
   let geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(o.f);
-  geo = geo.toNonIndexed();          // flat shading: each face gets its own normals
+  // flat shading (each face its own normals), except the rounded scale figure
+  if (o.l !== 'Scale-Figure') geo = geo.toNonIndexed();
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mats[o.l]);
   mesh.name = o.n; mesh.userData.layer = o.l;
