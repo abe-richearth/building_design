@@ -3,6 +3,8 @@
 30' north-south x 25' east-west, ridge running north-south so the gables
 face north and south. The north gable is glazed for studio north light; the
 south gable has loading doors and a hoist beam for getting the press upstairs.
+A 15' shed dormer on the east roof starts at the ridge and lifts the east side
+of the studio, with a band of clerestory windows over the stair and work tables.
 
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
 building, top of ground-floor slab.
@@ -28,6 +30,15 @@ EAVE = 1.5               # east & west overhangs
 RAKE = 1.0               # north & south overhangs
 ROOF_THICK = 0.8
 RIDGE = PLATE + PITCH * LENGTH / 2
+
+# Shed dormer on the east roof: its roof starts at the ridge and falls east at
+# a lower pitch to a front wall that sits on the east wall.
+DORMER_W = 15.0                          # north-south, outside of cheek to outside of cheek
+DORMER_Y0 = 7.5                          # south face; centred on the 30' length
+DORMER_Y1 = DORMER_Y0 + DORMER_W
+DORMER_PITCH = 2 / 12                    # standing-seam metal
+DORMER_OVERHANG = 0.5                    # past each cheek
+DORMER_TOP = RIDGE - DORMER_PITCH * LENGTH / 2   # underside of dormer roof at the east wall face
 
 STAIR_X0 = LENGTH - EXT_WALL - 3.625   # studio stair runs up the east wall
 RISERS = 18
@@ -125,6 +136,7 @@ def build():
         walls.Gable("South gable", "x", 0, +1, L, PLATE, RIDGE),
         walls.Gable("North gable", "x", D, -1, L, PLATE, RIDGE, windows=[north_light]),
     ])
+    E += dormer()
 
     # --- upper floor (stair opening cut out) ---------------------------------------
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
@@ -136,10 +148,13 @@ def build():
     # --- roof: ridge north-south ------------------------------------------------------
     t = ROOF_THICK
     z_eave = PLATE - PITCH * EAVE
-    for nm, x_eave in (("West roof", -EAVE), ("East roof", L + EAVE)):
-        poly = [(x_eave, -RAKE, z_eave), (L / 2, -RAKE, RIDGE),
-                (L / 2, -RAKE, RIDGE + t), (x_eave, -RAKE, z_eave + t)]
-        E.append(prism(nm, "Roof", poly, (0, D + 2 * RAKE, 0)))
+    # the east roof stops at the dormer cheeks
+    for nm, x_eave, y0, y1 in (("West roof", -EAVE, -RAKE, D + RAKE),
+                               ("East roof, south of dormer", L + EAVE, -RAKE, DORMER_Y0),
+                               ("East roof, north of dormer", L + EAVE, DORMER_Y1, D + RAKE)):
+        poly = [(x_eave, y0, z_eave), (L / 2, y0, RIDGE),
+                (L / 2, y0, RIDGE + t), (x_eave, y0, z_eave + t)]
+        E.append(prism(nm, "Roof", poly, (0, y1 - y0, 0)))
 
     # --- ground floor partitions (ADU) -------------------------------------------------
     g, iw, top = "ground", INT_WALL, FLOOR2 - FLOOR_THICK
@@ -224,6 +239,48 @@ def build():
     return E
 
 
+def dormer():
+    """Shed dormer on the east roof, from the ridge to a face wall that sits
+    on top of the east wall (flush with it, so it bears straight down)."""
+    E = []
+    L, T = LENGTH, walls.THICKNESS
+    x_in = L - T                                   # inside face of the east wall
+
+    def under(x):                                  # underside of the dormer roof
+        return RIDGE - DORMER_PITCH * (x - L / 2)
+
+    # face wall, running through the cheeks, with a band of clerestory windows
+    z0, z1 = PLATE, DORMER_TOP
+    sill, head = PLATE + 0.5, DORMER_TOP - 0.5
+    windows = [O(a, b, sill, head, name=f"Dormer window {i + 1}")
+               for i, (a, b) in enumerate([(8.5, 12.0), (13.25, 16.75), (18.0, 21.5)])]
+    face = walls.Side("Dormer face wall", "y", L, -1, DORMER_W, windows,
+                      start=DORMER_Y0, through=True)
+    for e in walls.build_walls([face], z0, z1, [(z0, z1)]):
+        e.meta["level"] = None
+        E.append(e)
+    # the wall top follows the dormer roof slope: fill the wedge above DORMER_TOP
+    for layer, o0, o1 in walls.LAYERS:
+        xa, xb = L - o1, L - o0
+        pts = [(xa, z1), (xb, z1), (xb, under(xb)), (xa, under(xa))]
+        pts = [p for i, p in enumerate(pts) if abs(p[1] - pts[i - 1][1]) > 1e-9 or p[0] != pts[i - 1][0]]
+        E.append(prism(f"Dormer face wall top {layer.split('-')[-1].lower()}", layer,
+                       [(x, DORMER_Y0, z) for x, z in pts], (0, DORMER_W, 0)))
+
+    # cheek walls, from the ridge down to the face wall
+    for nm, y, inward in (("Dormer south cheek", DORMER_Y0, +1), ("Dormer north cheek", DORMER_Y1, -1)):
+        E += walls.Cheek(nm, y, inward, (L / 2, RIDGE), x_in, PITCH, DORMER_PITCH).build()
+
+    # dormer roof, hung off the main ridge
+    t = ROOF_THICK
+    xe = L + EAVE
+    poly = [(L / 2, DORMER_Y0 - DORMER_OVERHANG, RIDGE), (xe, DORMER_Y0 - DORMER_OVERHANG, under(xe)),
+            (xe, DORMER_Y0 - DORMER_OVERHANG, under(xe) + t), (L / 2, DORMER_Y0 - DORMER_OVERHANG, RIDGE + t)]
+    E.append(prism("Dormer roof (standing-seam metal, 2:12)", "Roof", poly,
+                   (0, DORMER_W + 2 * DORMER_OVERHANG, 0)))
+    return E
+
+
 def summary():
     gross = LENGTH * DEPTH
     stair = (LENGTH - _SP) * (18.875)            # studio stair hall on the ground floor
@@ -238,11 +295,16 @@ def summary():
         "studio_peak": RIDGE - FLOOR2 - 0.8,
         "ridge_height": RIDGE + ROOF_THICK,
         "roof_pitch": f"{int(PITCH * 12)}:12",
+        "dormer_width": DORMER_W,
+        "dormer_pitch": f"{int(DORMER_PITCH * 12)}:12",
+        "dormer_face": DORMER_TOP - PLATE,
+        "dormer_east_height": RIDGE - DORMER_PITCH * (LENGTH / 2 - walls.THICKNESS) - FLOOR2,
+        "plain_east_height": PLATE - FLOOR2,
     }
 
 
 TITLE = "Studio Loft + ADU"
-SUBTITLE = "Scheme B · ADU below, studio above · 30' × 25' · ridge north-south"
+SUBTITLE = "Scheme B · ADU below, studio above · 30' × 25' · ridge north-south · east shed dormer"
 FLOOR_NAMES = {"ground": "Ground", "upper": "Upper"}
 VIEW = viewer_settings(LENGTH, DEPTH,
                        presets=[["Whole building", 31], ["Studio floor", FLOOR2 + 7.5],
@@ -261,6 +323,11 @@ def brief():
   north-south. That puts a gable on the north, which is glazed high up for steady north light,
   and a gable on the south with a pair of 6' loading doors and a hoist beam for lifting the press,
   paper and flat files in.</p>
+  <p>A 15' shed dormer on the east roof starts at the ridge and drops at a shallow
+  {s['dormer_pitch']} to a face wall built straight up off the east wall. Inside, the east side
+  of the studio goes from {s['plain_east_height']:g} ft at the wall to about
+  {s['dormer_east_height']:.1f} ft, over the stair, landing and paper prep table, and a band of
+  three clerestory windows brings in morning light.</p>
   <p>The studio has its own door and enclosed stair on the east side and never connects to the
   ADU. Wet work is in a closed room in the northeast corner, directly over the ADU bath, so drains
   stack and the fume-hood duct runs straight up.</p>
@@ -275,6 +342,9 @@ def brief():
     <tr><td>ADU ceiling height</td><td class="n">{s['adu_ceiling']:.2f} ft</td></tr>
     <tr><td>Studio wall height / peak</td><td class="n">{s['studio_plate']:g} ft / about {s['studio_peak']:.0f} ft</td></tr>
     <tr><td>Roof pitch / ridge height</td><td class="n">{s['roof_pitch']} / {s['ridge_height']:.1f} ft</td></tr>
+    <tr><td>East dormer: width / pitch</td><td class="n">{s['dormer_width']:g} ft / {s['dormer_pitch']}</td></tr>
+    <tr><td>Dormer face wall above the plate</td><td class="n">{s['dormer_face']:.1f} ft</td></tr>
+    <tr><td>Studio height at east wall, under dormer</td><td class="n">{s['dormer_east_height']:.1f} ft</td></tr>
   </table>
 </div>
 {rooms_html(ROOMS, FLOOR_NAMES)}
@@ -293,6 +363,10 @@ def brief():
     collecting or neutralizing, never pouring down a drain that runs through the ADU.</li>
     <li><b>Sound both ways.</b> A press is quiet, but footsteps and rolling carts are not. The
     floor gets insulation and a resilient ceiling below, which also keeps the piano out of the studio.</li>
+    <li><b>The dormer.</b> Its roof hangs off the main ridge, so the ridge becomes a structural
+    beam (or gets posts) along the dormer's 15'. At 2:12 it needs standing-seam metal or a
+    membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
+    keep it off the work tables.</li>
     <li><b>Height.</b> The ridge is {s['ridge_height']:.1f} ft, near the 25 ft cap many cities set
     for ADUs. A 5:12 roof would bring it down about 1 ft.</li>
   </ul>

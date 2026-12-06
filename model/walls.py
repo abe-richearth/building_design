@@ -48,19 +48,20 @@ class Side:
     """One exterior wall: which axis it runs along, where its outside face is,
     and which way is inward (+1 or -1)."""
 
-    def __init__(self, name, axis, face, inward, length, openings):
+    def __init__(self, name, axis, face, inward, length, openings, start=0.0, through=None):
         self.name, self.axis, self.face, self.inward = name, axis, face, inward
-        self.length, self.openings = length, openings
+        self.length, self.openings, self.start = length, openings, start
+        self.through = axis == "x" if through is None else through
 
     def across(self, o0, o1):
         a, b = self.face + self.inward * o0, self.face + self.inward * o1
         return min(a, b), max(a, b)
 
     def extent(self, o0, o1):
-        """x-walls run through the corners; y-walls stop against them."""
-        if self.axis == "x":
-            return o0, self.length - o0
-        return o1, self.length - o1
+        """By default x-walls run through the corners and y-walls stop against
+        them; `through` overrides that (a dormer face wall runs through)."""
+        o = o0 if self.through else o1
+        return self.start + o, self.start + self.length - o
 
 
 class Gable:
@@ -103,6 +104,49 @@ class Gable:
             clean = [p for i, p in enumerate(poly) if p != poly[i - 1]]
             if len(clean) >= 3:
                 out.append(clean)
+        return out
+
+
+class Cheek:
+    """Triangular side wall of a shed dormer. It runs east-west (along x) with
+    its outside face at y = `face`. Its bottom edge follows the underside of
+    the main roof and its top edge the underside of the dormer roof; both
+    lines start at the apex (x, z) and fall toward `x_end` at their pitches."""
+
+    def __init__(self, name, face, inward, apex, x_end, pitch_low, pitch_high):
+        self.name, self.face, self.inward = name, face, inward
+        self.apex, self.x_end = apex, x_end
+        self.pitch_low, self.pitch_high = pitch_low, pitch_high
+
+    def low(self, x):
+        return self.apex[1] - self.pitch_low * abs(x - self.apex[0])
+
+    def high(self, x):
+        return self.apex[1] - self.pitch_high * abs(x - self.apex[0])
+
+    def polygon(self):
+        xa, za = self.apex
+        xe = self.x_end
+        return [(xa, za), (xe, self.low(xe)), (xe, self.high(xe))]
+
+    def build(self):
+        out = []
+        for layer, o0, o1 in LAYERS:
+            c0 = min(self.face + self.inward * o0, self.face + self.inward * o1)
+            out.append(prism(f"{self.name} {layer.split('-')[-1].lower()}", layer,
+                             [(x, c0, z) for x, z in self.polygon()], (0, o1 - o0, 0)))
+        # studs at 24" o.c. in both rows, cut to the two roof lines
+        xa, xe = sorted((self.apex[0], self.x_end))
+        for row, o0, o1 in ROWS:
+            c0, c1 = sorted((self.face + self.inward * o0, self.face + self.inward * o1))
+            x = xa + SPACING
+            while x + STUD_W <= xe:
+                near, far = (x, x + STUD_W) if self.x_end > self.apex[0] else (x + STUD_W, x)
+                zb, zt = self.low(near), self.high(far)
+                if zt - zb > 0.25:
+                    out.append(box(f"{self.name} {row} stud", "Walls-Ext-Framing",
+                                   x, c0 + 0.002, zb, x + STUD_W, c1 - 0.002, zt))
+                x += SPACING
         return out
 
 
