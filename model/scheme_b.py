@@ -7,7 +7,7 @@ A shed dormer on the east roof starts at the ridge and lifts the east side of
 the studio, with its face wall set 4' back from the east wall on the main roof.
 The studio is reached from the north: its own door opens onto a stair that rises
 south along the east wall. A 19' x 12' storage shed with 7' walls runs along the
-north wall from the west corner, under a 6:12 gable roof like the studio's,
+north wall from the west corner, under a 7:12 gable roof like the studio's,
 stopping short of the studio door.
 
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
@@ -31,7 +31,7 @@ STUDIO_WALL = 6.0        # studio walls: floor to plate, vaulted above
 FLOOR_THICK = 16 / 12    # deeper floor framing to carry the press
 FLOOR2 = ADU_WALL + FLOOR_THICK
 PLATE = FLOOR2 + STUDIO_WALL
-PITCH = 6 / 12
+PITCH = 7 / 12
 EAVE = 1.5               # east & west overhangs
 RAKE = 1.0               # north & south overhangs
 ROOF_THICK = 0.8
@@ -53,7 +53,12 @@ DORMER_RAFTER = (1.5 / 12, 7.25 / 12)    # concealed 2x8 dormer rafters (width, 
 DORMER_RAFTER_OC = 16 / 12               # 16" o.c.
 DORMER_PITCH = 2 / 12                    # standing-seam metal
 DORMER_OVERHANG = 0.5                    # past each cheek
-DORMER_TOP = RIDGE - DORMER_PITCH * (DORMER_FACE - LENGTH / 2)   # underside of the dormer rafters at the face
+# The dormer rafters taper to a point at the ridge, so the dormer roof is flush
+# with the main ridge: their tops run at 2:12 from the ridge, and their
+# undersides (the dormer ceiling) fall a little faster, from the same point down
+# to the full 2x8 depth at the inside of the face wall.
+DORMER_CEIL_SLOPE = DORMER_PITCH + DORMER_RAFTER[1] / (DORMER_FACE_IN - LENGTH / 2)
+DORMER_TOP = RIDGE - DORMER_CEIL_SLOPE * (DORMER_FACE - LENGTH / 2)   # rafter underside at the face
 
 STAIR_X0 = LENGTH - EXT_WALL - 3.625   # studio stair runs up the east wall
 RISERS = 16
@@ -69,7 +74,7 @@ SHED_W = SHED_X[1] - SHED_X[0]
 SHED_DEPTH = 12.0                       # north-south
 SHED_CLEAR = 7.0                        # wall height (clear inside); more toward the ridge
 SHED_WALL = 0.5                         # 2x6 framing and siding, unheated
-SHED_PITCH = PITCH                      # 6:12, matching the studio roof; ridge runs north-south
+SHED_PITCH = PITCH                      # 7:12, matching the studio roof; ridge runs north-south
 SHED_ROOF_THICK = 0.6
 SHED_OVERHANG = 1.0
 PLAN_EXTRA_NORTH = SHED_DEPTH + 5.0     # plans reach far enough north to show it and its door swings
@@ -138,8 +143,8 @@ def build():
     ]
     north = [
         O(21, 24, 0, 7, "door", "-b", name="Studio entry door"),
-        O(2.5, 7, u + 2.5, u + 5.25, name="Studio north window 1"),
-        O(11.0, 14.25, u + 3.0, u + 5.25, name="Studio north window 2"),   # sill raised to clear the shed ridge
+        O(2.5, 7, u + 3.0, u + 5.25, name="Studio north window 1"),       # sills raised to clear the shed roof
+        O(11.0, 14.25, u + 3.5, u + 5.25, name="Studio north window 2"),
         O(16, 19.5, u + 3.5, u + 5.25, name="Wet room window"),
         O(21.25, 23.75, u + 2.5, u + 5.25, name="Stair hall upper window"),
     ]
@@ -303,12 +308,16 @@ def dormer():
     """Shed dormer on the east roof, built on top of the main rafter pairs: a
     face wall standing on the rafters DORMER_SETBACK in from the east wall,
     cheek walls on the rafters at 7' and 23', and concealed 2x8 rafters at
-    16" o.c. from the ridge to the face wall (and on out to the eave)."""
+    16" o.c. that taper to a point at the ridge and stop at the face wall. The
+    eave is boxed in, so no rafter tails show."""
     E = []
     L = LENGTH
     xo, xi = DORMER_FACE, DORMER_FACE_IN
 
-    def under(x):                                  # underside of the dormer rafters
+    def under(x):                                  # underside of the dormer rafters (ceiling)
+        return RIDGE - DORMER_CEIL_SLOPE * (x - L / 2)
+
+    def rtop(x):                                   # top of the dormer rafters (deck underside)
         return RIDGE - DORMER_PITCH * (x - L / 2)
     dr_w, dr_d = DORMER_RAFTER
 
@@ -329,7 +338,7 @@ def dormer():
     for layer, o0, o1 in walls.LAYERS:
         xa, xb = xo - o1, xo - o0
         # the top runs up between the dormer rafters to the deck (blocking)
-        for nm, pts in (("top", [(xa, z1), (xb, z1), (xb, under(xb) + dr_d), (xa, under(xa) + dr_d)]),
+        for nm, pts in (("top", [(xa, z1), (xb, z1), (xb, rtop(xb)), (xa, rtop(xa))]),
                         ("bottom", [(xa, deck(xa)), (xb, deck(xb)), (xb, z0), (xa, z0)])):
             pts = [p for i, p in enumerate(pts) if abs(p[1] - pts[i - 1][1]) > 1e-9 or p[0] != pts[i - 1][0]]
             if len(pts) >= 3:
@@ -338,35 +347,37 @@ def dormer():
 
     # cheek walls, from the ridge down to the face wall, sitting on the trimmer rafters
     for nm, y, inward in (("Dormer south cheek", DORMER_Y0, +1), ("Dormer north cheek", DORMER_Y1, -1)):
-        E += walls.Cheek(nm, y, inward, (L / 2, RIDGE), xi, PITCH, DORMER_PITCH, dr_d).build()
+        E += walls.Cheek(nm, y, inward, (L / 2, RIDGE), xi, PITCH, DORMER_PITCH).build()
 
-    # concealed 2x8 rafters at 16" o.c., seated on the rafter pairs at the ridge
-    # and on the face wall, between the cheeks (the cheek studs take the edges)
+    # concealed 2x8 rafters at 16" o.c., tapering to a point on the rafter pairs
+    # at the ridge and bearing on the face wall, between the cheeks
     xe = xo + DORMER_EAVE
     y = DORMER_Y0 + walls.THICKNESS / 2 + DORMER_RAFTER_OC
     k = 1
     while y < DORMER_Y1 - walls.THICKNESS / 2 - 0.1:
         y0 = y - dr_w / 2
-        poly = [(L / 2, y0, under(L / 2)), (xe, y0, under(xe)),
-                (xe, y0, under(xe) + dr_d), (L / 2, y0, under(L / 2) + dr_d)]
+        poly = [(L / 2, y0, RIDGE), (xo, y0, rtop(xo)), (xo, y0, under(xo))]
         E.append(prism(f"Dormer rafter {k} (2x8 at 16\" o.c., concealed)", "Roof-Framing-Concealed",
                        poly, (0, dr_w, 0)))
         y += DORMER_RAFTER_OC
         k += 1
 
-    # dormer roof deck and roofing, on the rafters
+    # dormer roof deck and roofing, flush with the main ridge
     t = ROOF_THICK
     y0 = DORMER_Y0 - DORMER_OVERHANG
-    poly = [(L / 2, y0, under(L / 2) + dr_d), (xe, y0, under(xe) + dr_d),
-            (xe, y0, under(xe) + dr_d + t), (L / 2, y0, under(L / 2) + dr_d + t)]
+    poly = [(L / 2, y0, RIDGE), (xe, y0, rtop(xe)), (xe, y0, rtop(xe) + t), (L / 2, y0, RIDGE + t)]
     E.append(prism("Dormer roof (standing-seam metal, 2:12)", "Roof", poly,
+                   (0, DORMER_W + 2 * DORMER_OVERHANG, 0)))
+    # boxed eave: fascia and soffit close the overhang past the face wall
+    poly = [(xo, y0, rtop(xo)), (xe, y0, rtop(xe)), (xe, y0, rtop(xe) - dr_d), (xo, y0, rtop(xo) - dr_d)]
+    E.append(prism("Dormer eave, boxed (fascia and soffit)", "Roof", poly,
                    (0, DORMER_W + 2 * DORMER_OVERHANG, 0)))
     return E
 
 
 def shed():
     """Unheated storage shed on the north wall, running east from the west
-    corner: 2x6 walls 7' clear, a 6:12 gable roof with its ridge running
+    corner: 2x6 walls 7' clear, a 7:12 gable roof with its ridge running
     north-south like the studio's, and a pair of 4' doors in the north gable end."""
     E = []
     D = DEPTH
@@ -387,8 +398,8 @@ def shed():
                    [(x0, yn - w, SHED_CLEAR), (x1, yn - w, SHED_CLEAR), (xm, yn - w, ridge)],
                    (0, w, 0), level=g))
     yb = yn + SHED_OVERHANG
-    for nm, xe in (("Shed roof, west slope (6:12)", x0 - SHED_OVERHANG),
-                   ("Shed roof, east slope (6:12)", x1 + SHED_OVERHANG)):
+    for nm, xe in (("Shed roof, west slope (7:12)", x0 - SHED_OVERHANG),
+                   ("Shed roof, east slope (7:12)", x1 + SHED_OVERHANG)):
         E.append(prism(nm, "Roof", [(xe, D, under(xe)), (xm, D, ridge), (xm, D, ridge + t),
                                     (xe, D, under(xe) + t)], (0, yb - D, 0)))
     return E
@@ -430,14 +441,14 @@ def finishes(sides):
 
     # dormer: face wall and the inside of both cheeks
     x_in = DORMER_FACE_IN
-    under_d = lambda x: RIDGE - DORMER_PITCH * (x - L / 2)   # noqa: E731
+    under_d = lambda x: RIDGE - DORMER_CEIL_SLOPE * (x - L / 2)   # noqa: E731
     sill, head = dormer_window_band()
     dormer_windows = [O(a, b, sill, head) for a, b in DORMER_WINDOWS]
     E += skin("Dormer face wall paint", "y", DORMER_Y0 + T, DORMER_Y1 - T, x_in, -1,
               RIDGE - PITCH * (x_in - L / 2), under_d(x_in), dormer_windows)
     cheek_y = ((DORMER_Y0 + T, +1), (DORMER_Y1 - T, -1))
     for y, inward in cheek_y:
-        ch = walls.Cheek("", y, inward, (L / 2, RIDGE), x_in, PITCH, DORMER_PITCH)   # up to the ceiling
+        ch = walls.Cheek("", y, inward, (L / 2, RIDGE), x_in, PITCH, DORMER_CEIL_SLOPE)   # up to the ceiling
         c0 = min(y, y + inward * SKIN)
         E.append(prism(f"Dormer cheek paint ({'south' if inward > 0 else 'north'})", tan,
                        [(x, c0, z) for x, z in ch.polygon()], (0, SKIN, 0), level=up))
@@ -476,7 +487,7 @@ def finishes(sides):
     ceiling("Studio ceiling, east slope (north)", L / 2, _E, under_main, PITCH, DORMER_Y1 - T, _N)
     ceiling("Studio ceiling, east slope (below dormer)", x_in, _E, under_main, PITCH,
             DORMER_Y0 + T, DORMER_Y1 - T)
-    ceiling("Studio ceiling, dormer", L / 2, x_in, under_d, DORMER_PITCH, DORMER_Y0 + T, DORMER_Y1 - T)
+    ceiling("Studio ceiling, dormer", L / 2, x_in, under_d, DORMER_CEIL_SLOPE, DORMER_Y0 + T, DORMER_Y1 - T)
     return E
 
 
@@ -488,7 +499,7 @@ RAFTER_W = 3.5 / 12                  # 4x lumber
 RAFTER_SPACING = 4.0                 # 48" o.c.
 RAFTER_Y = tuple(15.0 + k * RAFTER_SPACING for k in range(-3, 4))   # 3' to 27', symmetric
 COLLAR_Y = RAFTER_Y                  # a tie on every rafter
-RAFTER_DV = RAFTER_DEPTH * (1 + PITCH ** 2) ** 0.5   # vertical depth of a 6:12 4x10
+RAFTER_DV = RAFTER_DEPTH * (1 + PITCH ** 2) ** 0.5   # vertical depth of a sloped 4x10
 APEX_LOW = RIDGE - RAFTER_DV         # underside of the rafter pairs where they meet at the ridge
 
 
@@ -550,7 +561,7 @@ def summary():
         "dormer_pitch": f"{int(DORMER_PITCH * 12)}:12",
         "dormer_setback": DORMER_SETBACK,
         "dormer_face_low": RIDGE - PITCH * (DORMER_FACE_IN - LENGTH / 2) - FLOOR2,
-        "dormer_east_height": RIDGE - DORMER_PITCH * (DORMER_FACE_IN - LENGTH / 2) - FLOOR2,
+        "dormer_east_height": RIDGE - DORMER_CEIL_SLOPE * (DORMER_FACE_IN - LENGTH / 2) - FLOOR2,
         "dormer_glass": dormer_window_band()[1] - dormer_window_band()[0],
         "plain_east_height": PLATE - FLOOR2,
     }
@@ -591,11 +602,12 @@ def brief():
   to the ADU. Wet work is in a closed room on the north side, directly over the ADU bath, so drains
   stack and the fume-hood duct runs straight up.</p>
   <p>A {s['shed']} storage shed runs along the north wall from the west corner, with
-  {s['shed_clear']:g} ft walls and a 6:12 gable roof that matches the studio's, its ridge also
+  {s['shed_clear']:g} ft walls and a {s['roof_pitch']} gable roof that matches the studio's, its ridge also
   running north-south. A pair of 4' doors opens in the north gable end. It stops 2 ft short of the
   studio door, which keeps its own path. The shed covers the bedroom's and the bath's north walls:
   the bedroom keeps its west window, and the bath gets an exhaust fan. Upstairs, the studio's
-  second north window shifts east of the shed ridge, with its sill 6" higher to clear the roof.</p>
+  north windows sit higher (sills at 3' and 3'-6"), and the second shifts east of the shed ridge,
+  so both clear the shed roof.</p>
 </div>
 <div>
   <h2>Key numbers</h2>
@@ -633,8 +645,8 @@ def brief():
     <li><b>The dormer.</b> It is framed on top of the main rafter pairs, so the roof structure
     is not cut. Its 2x8 rafters bear on the rafter pairs at the ridge and on the face wall, and the
     face wall and side walls bear on the 4x10s, so those rafters carry extra load and an engineer
-    should check them. Because the dormer rafters sit on top of the pairs, the dormer roof stands
-    about 7&quot; proud of the main ridge, with flashing at the step. At 2:12 it needs standing-seam metal or a
+    should check them. The dormer rafters taper to a point at the ridge, so the dormer roof is flush
+    with the main ridge, and its eave is boxed in. At 2:12 it needs standing-seam metal or a
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
     <li><b>Exposed roof framing.</b> The roof is carried by plain rafter-and-tie assemblies,
