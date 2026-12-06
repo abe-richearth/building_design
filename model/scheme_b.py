@@ -142,6 +142,7 @@ def build():
     ])
     E += dormer()
     E += finishes(sides)
+    E += collar_ties()
 
     # --- upper floor (stair opening cut out) ---------------------------------------
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
@@ -368,6 +369,30 @@ def finishes(sides):
     return E
 
 
+COLLAR_Z = 9.5                       # underside, above the studio floor
+COLLAR_DEPTH = 7.25 / 12             # 2x8
+COLLAR_WIDTH = 3.0 / 12              # a pair of 2x8s, one each side of the rafter
+COLLAR_Y = (2.75, 6.75, 23.25, 27.25)   # 4' o.c., in the bays either side of the dormer
+
+
+def collar_ties():
+    """Exposed collar ties across the studio: paired 2x8s bolted to opposing
+    rafters, 4' on centre. There are none along the dormer, where the east
+    rafters are replaced by the dormer's own and the ridge beam carries both."""
+    E = []
+    L = LENGTH
+    zb = FLOOR2 + COLLAR_Z
+    zt = zb + COLLAR_DEPTH
+    run = lambda z: (RIDGE - z) / PITCH     # noqa: E731  half-width where z meets the rafters
+    for i, y in enumerate(COLLAR_Y):
+        y0 = y - COLLAR_WIDTH / 2
+        poly = [(L / 2 - run(zb), y0, zb), (L / 2 + run(zb), y0, zb),
+                (L / 2 + run(zt), y0, zt), (L / 2 - run(zt), y0, zt)]
+        E.append(prism(f"Collar tie {i + 1} (paired 2x8, exposed)", "Collar-Ties", poly,
+                       (0, COLLAR_WIDTH, 0)))
+    return E
+
+
 def summary():
     gross = LENGTH * DEPTH
     stair = (LENGTH - _SP) * (18.875)            # studio stair hall on the ground floor
@@ -454,6 +479,9 @@ def brief():
     beam (or gets posts) along the dormer's 15'. At 2:12 it needs standing-seam metal or a
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
+    <li><b>Collar ties.</b> Exposed pairs of 2x8s cross the studio {COLLAR_Z:g} ft above the floor,
+    4 ft apart, in the bays north and south of the dormer. Along the dormer there are no east rafters
+    to tie to, so the ridge there is a beam that carries both roofs.</li>
     <li><b>Low studio walls.</b> The studio walls are 6 ft, so the ceiling reaches 7 ft about 2 ft in
     from the east and west walls and 8 ft about 4 ft in. Low storage, flat files and drying racks
     fit along the walls; windows are kept below the 6 ft plate, and the loading doors run up into
