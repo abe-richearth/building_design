@@ -114,21 +114,23 @@ class Cheek:
     the main roof and its top edge the underside of the dormer roof; both
     lines start at the apex (x, z) and fall toward `x_end` at their pitches."""
 
-    def __init__(self, name, face, inward, apex, x_end, pitch_low, pitch_high):
+    def __init__(self, name, face, inward, apex, x_end, pitch_low, pitch_high, high_offset=0.0):
         self.name, self.face, self.inward = name, face, inward
         self.apex, self.x_end = apex, x_end
         self.pitch_low, self.pitch_high = pitch_low, pitch_high
+        self.high_offset = high_offset      # top line starts this far above the apex
 
     def low(self, x):
         return self.apex[1] - self.pitch_low * abs(x - self.apex[0])
 
     def high(self, x):
-        return self.apex[1] - self.pitch_high * abs(x - self.apex[0])
+        return self.apex[1] + self.high_offset - self.pitch_high * abs(x - self.apex[0])
 
     def polygon(self):
         xa, za = self.apex
         xe = self.x_end
-        return [(xa, za), (xe, self.low(xe)), (xe, self.high(xe))]
+        pts = [(xa, za), (xe, self.low(xe)), (xe, self.high(xe))]
+        return pts + [(xa, self.high(xa))] if self.high_offset > 1e-9 else pts
 
     def build(self):
         out = []
