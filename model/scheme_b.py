@@ -6,7 +6,7 @@ south gable has loading doors and a hoist beam for getting the press upstairs.
 A 15' shed dormer on the east roof starts at the ridge and lifts the east side
 of the studio, with a band of clerestory windows over the stair and work tables.
 The studio is reached from the north: its own door opens onto a stair that rises
-south along the east wall. A 13' x 15' storage shed with 10' walls sits centred
+south along the east wall. A 13' x 15' storage shed with 7' walls sits centred
 on the north wall, under a 6:12 gable roof like the studio's.
 
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
@@ -57,7 +57,7 @@ HALL_WALL = STAIR_Y1 - INT_WALL         # stair hall / mech room wall (south fac
 SHED_W = 13.0
 SHED_X = (LENGTH / 2 - SHED_W / 2, LENGTH / 2 + SHED_W / 2)   # centred on the north wall
 SHED_DEPTH = 15.0                       # north-south
-SHED_CLEAR = 10.0                       # usable height: walls are 10' clear, more toward the ridge
+SHED_CLEAR = 7.0                        # wall height (clear inside); more toward the ridge
 SHED_WALL = 0.5                         # 2x6 framing and siding, unheated
 SHED_PITCH = PITCH                      # 6:12, matching the studio roof; ridge runs north-south
 SHED_ROOF_THICK = 0.6
@@ -128,8 +128,9 @@ def build():
     north = [
         O(1.5, 5.5, 2.5, 7, name="Bedroom north window"),
         O(21, 24, 0, 7, "door", "-b", name="Studio entry door"),
-        O(1.5, 7, u + 2.5, u + 5.25, name="Studio north window"),
-        O(17.25, 19.75, u + 3.25, u + 5.25, name="Wet room window"),
+        O(2.5, 7, u + 2.5, u + 5.25, name="Studio north window 1"),
+        O(8.5, 13.5, u + 2.5, u + 5.25, name="Studio north window 2"),
+        O(16, 19.5, u + 3.5, u + 5.25, name="Wet room window"),
         O(21.25, 23.75, u + 2.5, u + 5.25, name="Stair hall upper window"),
     ]
     west = [
@@ -314,7 +315,7 @@ def dormer():
 
 
 def shed():
-    """Unheated storage shed centred on the north wall: 2x6 walls 10' clear,
+    """Unheated storage shed centred on the north wall: 2x6 walls 7' clear,
     a 6:12 gable roof with its ridge running north-south like the studio's,
     and a pair of 4' doors in the north gable end."""
     E = []
@@ -330,7 +331,7 @@ def shed():
     E.append(box("Shed west wall", "Walls-Shed", x0, D, 0, x0 + w, yn - w, SHED_CLEAR, level=g))
     E.append(box("Shed east wall", "Walls-Shed", x1 - w, D, 0, x1, yn - w, SHED_CLEAR, level=g))
     E += wall("Shed north wall", "Walls-Shed", "x", x0, x1, yn - w, yn, 0, SHED_CLEAR,
-              [O(x0 + 2.5, x1 - 2.5, 0, 8, "door", "+d", name="Shed doors (pair of 4', 8' tall)")],
+              [O(x0 + 2.5, x1 - 2.5, 0, 6 + 8 / 12, "door", "+d", name="Shed doors (pair of 4', 6'-8\" tall)")],
               level=g)
     E.append(prism("Shed north gable", "Walls-Shed",
                    [(x0, yn - w, SHED_CLEAR), (x1, yn - w, SHED_CLEAR), (xm, yn - w, ridge)],
@@ -519,9 +520,9 @@ def brief():
   stack and the fume-hood duct runs straight up.</p>
   <p>A {s['shed']} storage shed is centred on the north wall, with {s['shed_clear']:g} ft walls
   and a 6:12 gable roof that matches the studio's, its ridge also running north-south. A pair of
-  4' doors opens in the north gable end. The shed roof covers the middle of the north wall, so the
-  bath has an exhaust fan instead of a window, and upstairs the studio keeps one north window to
-  the west of the shed, the wet room a smaller window to the east, and the high north gable glass.</p>
+  4' doors opens in the north gable end. Its ridge stays below the sills of the studio's north
+  windows, so those are unaffected; the bath, whose only outside wall the shed now covers, gets an
+  exhaust fan instead of a window.</p>
 </div>
 <div>
   <h2>Key numbers</h2>
