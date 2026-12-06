@@ -138,6 +138,11 @@ __PRESETS__
           <input type="range" id="cutr" min="1" max="31" step="0.25" value="31">
           <output id="cutv" for="cutr">above roof</output>
         </div>
+        <div class="cut">
+          <h2><label for="nsr">Section cut, from the north</label></h2>
+          <input type="range" id="nsr" min="0.5" max="60" step="0.25" value="60">
+          <output id="nsv" for="nsr">no cut</output>
+        </div>
         <div>
           <h2>Camera</h2>
           <div class="btns" id="cams">
@@ -228,8 +233,10 @@ sun.target.position.set(DATA.view.center[0], 0, DATA.view.center[2]);
 scene.add(sun, sun.target);
 
 const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 31);
+// north-south cut: keeps model y <= constant (three z = -y), removing everything north of it
+const nsPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e4);
 const groups = {}, mats = {};
-const edgeMat = new THREE.LineBasicMaterial({ color: 0x2a2f38, transparent: true, opacity: 0.55, clippingPlanes: [cutPlane] });
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x2a2f38, transparent: true, opacity: 0.55, clippingPlanes: [cutPlane, nsPlane] });
 const pickables = [];
 const NO_EDGES = new Set(['Scale-Figure', 'Site', 'Walls-Ext-Sheathing', 'Walls-Ext-Cellulose', 'Walls-Ext-Drywall', 'Walls-Interior', 'Floors', 'Slab']);
 
@@ -238,7 +245,7 @@ for (const [name, L] of Object.entries(DATA.layers)) {
   mats[name] = new THREE.MeshStandardMaterial({
     color: L.color, roughness: 0.88, metalness: 0, side: THREE.DoubleSide,
     transparent: L.opacity < 1, opacity: L.opacity, depthWrite: L.opacity >= 1,
-    clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    clippingPlanes: name === 'Site' ? [cutPlane] : [cutPlane, nsPlane], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
 }
 for (const o of DATA.objects) {
@@ -306,6 +313,21 @@ function setCut(h) {
 }
 cutr.addEventListener('input', () => setCut(+cutr.value));
 
+// ---------- north-south section cut ----------
+const nsr = document.getElementById('nsr'), nsv = document.getElementById('nsv');
+const nsMax = Math.ceil(Math.max(...pickables.map(m => {
+  m.geometry.computeBoundingBox(); return -m.geometry.boundingBox.min.z;
+})) + 1);
+nsr.max = nsMax; nsr.value = nsMax;
+function setNS(y) {
+  const off = y >= nsMax - 0.01;
+  nsPlane.constant = off ? 1e4 : y; nsr.value = y;
+  nsv.textContent = off ? 'no cut' : `${y.toFixed(2).replace(/\.?0+$/, '')} ft north of the south face`;
+  updateLabels();
+}
+nsr.addEventListener('input', () => setNS(+nsr.value));
+const kept = p => p.y <= cutPlane.constant && p.z >= -nsPlane.constant;
+
 // ---------- labels ----------
 let showLabels = true;
 const labelsEl = document.getElementById('labels');
@@ -318,7 +340,7 @@ const roomEls = DATA.rooms.map(r => {
 function updateLabels() {
   const w = stage.clientWidth, h = stage.clientHeight, h0 = cutPlane.constant;
   for (const { r, d, p } of roomEls) {
-    const vis = showLabels && h0 < 30 && r.z < h0 && h0 < r.z + 11.5;
+    const vis = showLabels && h0 < 30 && r.z < h0 && h0 < r.z + 11.5 && r.y <= nsPlane.constant;
     const s = p.clone().project(camera);
     const on = vis && s.z < 1 && Math.abs(s.x) < 1 && Math.abs(s.y) < 1;
     d.hidden = !on;
@@ -348,7 +370,7 @@ function hitAt(e) {
   ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(ndc, camera);
   return ray.intersectObjects(pickables.filter(m => groups[m.userData.layer].visible), false)
-    .find(h => h.point.y <= cutPlane.constant);
+    .find(h => kept(h.point));
 }
 let down = null;
 renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
@@ -399,7 +421,7 @@ function setLook(on) {
     // drop the target on whatever is straight ahead, or 15 ft out
     ray.set(camera.position, dir);
     const hit = ray.intersectObjects(pickables.filter(m => groups[m.userData.layer].visible), false)
-      .find(h => h.point.y <= cutPlane.constant && h.distance > 1);
+      .find(h => kept(h.point) && h.distance > 1);
     const d = hit ? Math.min(hit.distance, 60) : 15;
     controls.target.copy(camera.position).add(dir.multiplyScalar(d));
     Object.assign(controls, { enableZoom: true, enablePan: true, minPolarAngle: 0, maxPolarAngle: Math.PI * 0.495, rotateSpeed: 1 });
