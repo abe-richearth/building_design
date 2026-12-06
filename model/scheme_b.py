@@ -422,12 +422,13 @@ def finishes(sides):
 COLLAR_Z = 9.5                       # underside, above the studio floor
 COLLAR_DEPTH = 7.25 / 12             # 2x8
 BOARD = 1.5 / 12                     # one 2x
-RAFTER_DEPTH = 9.25 / 12             # 2x10, all exposed
-RAFTER_SPACING = 2.0                 # 24" o.c.
-RAFTER_Y = tuple(float(y) for y in range(2, 29, 2))   # symmetric about mid-length
-COLLAR_Y = (2.0, 6.0, 24.0, 28.0)    # every other rafter, in the bays either side of the dormer
+RAFTER_DEPTH = 9.25 / 12             # 4x10, all exposed
+RAFTER_W = 3.5 / 12                  # 4x lumber
+RAFTER_SPACING = 4.0                 # 48" o.c.
+RAFTER_Y = tuple(15.0 + k * RAFTER_SPACING for k in range(-3, 4))   # 3' to 27', symmetric
+COLLAR_Y = tuple(y for y in RAFTER_Y if y < 7.5 or y > 22.5)        # every rafter outside the dormer
 DORMER_RAFTER_Y = (12.625, 17.375)   # main-pitch rafters on the piers between the dormer windows
-DORMER_RAFTER_WIDTH = 2 * BOARD      # doubled
+DORMER_RAFTER_WIDTH = RAFTER_W
 RIDGE_BEAM = (3.5 / 12, 11.25 / 12)  # width, depth: a 3-1/2" x 11-1/4" glulam, left exposed
 
 
@@ -437,19 +438,19 @@ def exposed_framing():
     the deck.
 
     * a glulam ridge beam the full length of the studio
-    * 2x10 rafters at 24" o.c. on both 6:12 slopes, with a bird's mouth on
+    * 4x10 rafters at 48" o.c. on both 6:12 slopes, with a bird's mouth on
       the wall plate; on the east slope they stop at the dormer cheeks
-    * along the dormer, a doubled 2x10 at the main pitch on each pier between
-      the dormer windows, and 2x10 dormer rafters at 2:12 from the ridge to
-      the dormer face wall
-    * collar ties (a 2x8 each side of a rafter) at 9'-6" on every other rafter
+    * along the dormer, a 4x10 at the main pitch on each pier between the
+      dormer windows, and 4x10 dormer rafters at 2:12 from the ridge to the
+      dormer face wall
+    * collar ties (a 2x8 each side of a rafter) at 9'-6" on every rafter
       outside the dormer and on the two pier rafters"""
     E = []
     L, T = LENGTH, walls.THICKNESS
     lay = "Exposed-Framing"
     hb = RIDGE_BEAM[0] / 2
     top = lambda x: RIDGE - PITCH * abs(x - L / 2)          # noqa: E731  underside of deck
-    dv = RAFTER_DEPTH * (1 + PITCH ** 2) ** 0.5             # vertical depth of a sloped 2x10
+    dv = RAFTER_DEPTH * (1 + PITCH ** 2) ** 0.5             # vertical depth of a sloped 4x10
 
     E.append(box("Ridge beam (3-1/2\" x 11-1/4\" glulam, exposed)", lay,
                  L / 2 - hb, _W, RIDGE - RIDGE_BEAM[1], L / 2 + hb, _N, RIDGE))
@@ -466,11 +467,11 @@ def exposed_framing():
         E.append(prism(name, lay, poly, (0, width, 0)))
 
     for y in RAFTER_Y:
-        main_rafter(f"Rafter, west slope, y={y:g}' (2x10, exposed)", y, -1, BOARD)
+        main_rafter(f"Rafter, west slope, y={y:g}' (4x10, exposed)", y, -1, RAFTER_W)
         if y < DORMER_Y0 or y > DORMER_Y1:
-            main_rafter(f"Rafter, east slope, y={y:g}' (2x10, exposed)", y, +1, BOARD)
+            main_rafter(f"Rafter, east slope, y={y:g}' (4x10, exposed)", y, +1, RAFTER_W)
     for i, y in enumerate(DORMER_RAFTER_Y):
-        main_rafter(f"Dormer pier rafter {i + 1} (doubled 2x10, exposed)", y, +1, DORMER_RAFTER_WIDTH)
+        main_rafter(f"Dormer pier rafter {i + 1} (4x10, exposed)", y, +1, DORMER_RAFTER_WIDTH)
 
     # dormer roof rafters at 2:12, ridge beam to the dormer face wall
     x_in = L - T
@@ -481,17 +482,17 @@ def exposed_framing():
     for y in RAFTER_Y:
         if not inside[0] + 1 < y < inside[1] - 1:
             continue
-        y0 = y - BOARD / 2
+        y0 = y - RAFTER_W / 2
         poly = [(xa, y0, under_d(xa)), (x_in, y0, under_d(x_in)),
                 (x_in, y0, under_d(x_in) - dv2), (xa, y0, under_d(xa) - dv2)]
-        E.append(prism(f"Dormer roof rafter, y={y:g}' (2x10 at 2:12, exposed)", lay, poly,
-                       (0, BOARD, 0)))
+        E.append(prism(f"Dormer roof rafter, y={y:g}' (4x10 at 2:12, exposed)", lay, poly,
+                       (0, RAFTER_W, 0)))
 
     # collar ties: a 2x8 each side of the rafter, ends cut to the rafter line
     zb = FLOOR2 + COLLAR_Z
     zt = zb + COLLAR_DEPTH
     run = lambda z: (RIDGE - z) / PITCH     # noqa: E731  half-width where z meets the rafters
-    ties = [(y, BOARD) for y in COLLAR_Y] + [(y, DORMER_RAFTER_WIDTH) for y in DORMER_RAFTER_Y]
+    ties = [(y, RAFTER_W) for y in COLLAR_Y] + [(y, DORMER_RAFTER_WIDTH) for y in DORMER_RAFTER_Y]
     for i, (y, rafter_w) in enumerate(sorted(ties)):
         for side, y0 in (("south", y - rafter_w / 2 - BOARD), ("north", y + rafter_w / 2)):
             poly = [(L / 2 - run(zb), y0, zb), (L / 2 + run(zb), y0, zb),
@@ -599,12 +600,14 @@ def brief():
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
     <li><b>Exposed roof framing.</b> The studio ceiling finish is on the underside of the roof
-    deck, so every rafter shows: 2x10s at 24&quot; on centre on both slopes, a glulam ridge beam
-    the full length of the studio, 2x10 dormer rafters at 2:12, and a doubled 2x10 at the main pitch
+    deck, so every rafter shows: 4x10 timbers at 48&quot; on centre on both slopes, a glulam ridge
+    beam the full length of the studio, 4x10 dormer rafters at 2:12, and a 4x10 at the main pitch
     on each pier between the dormer windows. Pairs of 2x8 collar ties cross at {COLLAR_Z:g} ft on
-    every other rafter outside the dormer and on the two pier rafters. With nothing between the
-    rafters, the roof insulation goes above the deck (rigid boards under the roofing), which an
-    energy check should confirm. Clear height under the ridge beam is {s['studio_peak']:.1f} ft.</li>
+    every rafter outside the dormer and on the two pier rafters. At 48&quot; spacing the deck has to
+    span 4 ft, so it would be 2x6 tongue-and-groove decking (which could also be the finished
+    ceiling, left natural or painted white). With nothing between the rafters, the roof insulation
+    goes above the deck as rigid boards under the roofing, which an energy check should confirm.
+    Clear height under the ridge beam is {s['studio_peak']:.1f} ft.</li>
     <li><b>Low studio walls.</b> The studio walls are 6 ft, so the ceiling reaches 7 ft about 2 ft in
     from the east and west walls and 8 ft about 4 ft in. Low storage, flat files and drying racks
     fit along the walls; windows are kept below the 6 ft plate, and the loading doors run up into
