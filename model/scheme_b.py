@@ -201,10 +201,10 @@ def build():
     E += wall("Stair guard wall (42\")", "Walls-Interior", "y", STAIR_Y1, _WET[1], _SP, STAIR_X0,
               u, u + 3.5, level=up)
     wx, wy = _WET
-    hc = u + 7.5                                  # wet room ceiling, 7'-6"
+    hc = u + WET_CEIL                             # wet room ceiling; the collar ties rest on it
     E += wall("Wet room south wall", "Walls-Interior", "x", wx, _SP, wy, wy + iw, u, hc, level=up)
     E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, hc,
-              [O(22.25, 25.25, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
+              [O(22.25, 25.25, u, u + 6 + 8 / 12, "door", "+a", name="Wet room door (3')")], up)
     E += wall("Wet room east wall (over the stair)", "Walls-Interior", "y", wy, _N, _SP, STAIR_X0,
               u, hc, level=up)
     E.append(box("Wet room ceiling (keeps fumes in)", "Finish-Studio-Ceiling",
@@ -286,7 +286,7 @@ def dormer():
 
     # face wall, running through the cheeks, with a band of clerestory windows
     z0, z1 = PLATE, DORMER_TOP
-    sill, head = PLATE + 0.5, DORMER_TOP - 0.5
+    sill, head = DORMER_SILL, DORMER_TOP - 0.5
     windows = [O(a, b, sill, head, name=f"Dormer window {i + 1}")
                for i, (a, b) in enumerate([(8.5, 12.0), (13.25, 16.75), (18.0, 21.5)])]
     face = walls.Side("Dormer face wall", "y", L, -1, DORMER_W, windows,
@@ -347,6 +347,7 @@ def shed():
 
 
 T_AND_G_FACE = 5.125 / 12   # exposed face of a 2x6 tongue-and-groove board
+WET_CEIL = 7.0                       # wet room ceiling, same as the collar-tie underside
 SKIN = 0.02   # thickness of a paint "skin" laid on a finished surface (about 1/4")
 
 
@@ -382,7 +383,7 @@ def finishes(sides):
     # dormer: face wall and the inside of both cheeks
     x_in = L - T
     under_d = lambda x: RIDGE - DORMER_PITCH * (x - L / 2)   # noqa: E731
-    dormer_windows = [O(a, b, PLATE + 0.5, DORMER_TOP - 0.5)
+    dormer_windows = [O(a, b, DORMER_SILL, DORMER_TOP - 0.5)
                       for a, b in [(8.5, 12.0), (13.25, 16.75), (18.0, 21.5)]]
     E += skin("Dormer face wall paint", "y", DORMER_Y0 + T, DORMER_Y1 - T, x_in, -1,
               PLATE, under_d(x_in), dormer_windows)
@@ -398,10 +399,10 @@ def finishes(sides):
     E += skin("Stair guard wall paint (studio side)", "y", STAIR_Y1, _WET[1], _SP, -1, u, u + 3.5)
     E += skin("Stair guard wall paint (stair side)", "y", STAIR_Y1, _WET[1], STAIR_X0, +1, u, u + 3.5)
     wx, wy = _WET
-    hc = u + 7.5
+    hc = u + WET_CEIL
     E += skin("Wet room south wall paint (studio side)", "x", wx, _SP, wy, -1, u, hc)
     E += skin("Wet room south wall paint (wet room side)", "x", wx + iw, _SP, wy + iw, +1, u, hc)
-    door = [O(22.25, 25.25, u, u + 7)]
+    door = [O(22.25, 25.25, u, u + 6 + 8 / 12)]
     E += skin("Wet room west wall paint (studio side)", "y", wy + iw, _N, wx, -1, u, hc, door)
     E += skin("Wet room west wall paint (wet room side)", "y", wy + iw, _N, wx + iw, +1, u, hc, door)
     E += skin("Wet room east wall paint (wet room side)", "y", wy + iw, _N, _SP, -1, u, hc)
@@ -429,7 +430,7 @@ def finishes(sides):
     return E
 
 
-COLLAR_Z = 9.5                       # underside, above the studio floor
+COLLAR_Z = 7.0                       # underside, above the studio floor
 COLLAR_DEPTH = 7.25 / 12             # 2x8
 BOARD = 1.5 / 12                     # one 2x
 RAFTER_DEPTH = 9.25 / 12             # 4x10, all exposed
@@ -440,6 +441,7 @@ COLLAR_Y = RAFTER_Y                  # a tie on every rafter
 DORMER_RAFTER_Y = (12.625, 17.375)   # main-pitch rafters on the piers between the dormer windows
 DORMER_RAFTER_WIDTH = RAFTER_W
 RIDGE_BEAM = (3.5 / 12, 11.25 / 12)  # width, depth: a 3-1/2" x 11-1/4" glulam, left exposed
+DORMER_SILL = FLOOR2 + COLLAR_Z + COLLAR_DEPTH + 1.5 / 12   # dormer glass starts just above the ties
 
 
 def exposed_framing():
@@ -453,7 +455,7 @@ def exposed_framing():
     * along the dormer, a 4x10 at the main pitch on each pier between the
       dormer windows, and 4x10 dormer rafters at 2:12 from the ridge to the
       dormer face wall
-    * collar ties (a 2x8 each side of a rafter) at 9'-6" on every rafter line:
+    * collar ties (a 2x8 each side of a rafter) at 7'-0" on every rafter line:
       rafter to rafter outside the dormer, rafter to dormer face wall inside it"""
     E = []
     L, T = LENGTH, walls.THICKNESS
