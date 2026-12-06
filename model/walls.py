@@ -63,24 +63,78 @@ class Side:
         return o1, self.length - o1
 
 
-def build_walls(sides, z0, z1, storeys, gables=(), plate_z=None, ridge_z=None, depth=None):
+class Gable:
+    """The triangle of exterior wall above the plate at one end of the ridge.
+
+    `axis` is the direction the gable wall runs: "y" for an east/west gable
+    (ridge east-west), "x" for a north/south gable (ridge north-south).
+    `span` is the wall's length along that axis, and `windows` are
+    (start, end, sill, head) rectangles cut out of the triangle."""
+
+    def __init__(self, name, axis, face, inward, span, plate, ridge, windows=()):
+        self.name, self.axis, self.face, self.inward = name, axis, face, inward
+        self.span, self.plate, self.ridge, self.windows = span, plate, ridge, list(windows)
+
+    def top(self, a):
+        """Height of the roof line above the wall at position a."""
+        half = self.span / 2
+        return self.plate + (self.ridge - self.plate) * (1 - abs(a - half) / half)
+
+    def pieces(self):
+        """Triangle minus windows, as convex (a, z) polygons in vertical strips."""
+        cuts = {0.0, self.span, self.span / 2}
+        for a, b, _, _ in self.windows:
+            cuts |= {a, b}
+        cuts = sorted(cuts)
+        polys = []
+        for a, b in zip(cuts, cuts[1:]):
+            win = next((w for w in self.windows if w[0] <= a and b <= w[1]), None)
+            ta, tb = self.top(a), self.top(b)
+            if win is None:
+                polys.append([(a, self.plate), (b, self.plate), (b, tb), (a, ta)])
+                continue
+            _, _, sill, head = win
+            assert head < min(ta, tb), f"{self.name}: window head above the roof line"
+            if sill > self.plate:
+                polys.append([(a, self.plate), (b, self.plate), (b, sill), (a, sill)])
+            polys.append([(a, head), (b, head), (b, tb), (a, ta)])
+        out = []
+        for poly in polys:   # drop repeated corners where the roof meets the plate
+            clean = [p for i, p in enumerate(poly) if p != poly[i - 1]]
+            if len(clean) >= 3:
+                out.append(clean)
+        return out
+
+
+def build_walls(sides, z0, z1, storeys, gables=()):
     out = []
-    band_for = {}
     for sd in sides:
-        band_for[sd.name] = sd.across(0, THICKNESS)
+        band = sd.across(0, THICKNESS)
         for layer, o0, o1 in LAYERS:
             a0, a1 = sd.extent(o0, o1)
             c0, c1 = sd.across(o0, o1)
             out += wall(f"{sd.name} {layer.split('-')[-1].lower()}", layer, sd.axis,
                         a0, a1, c0, c1, z0, z1, sd.openings,
-                        infill=layer == "Walls-Ext-Cellulose", band=band_for[sd.name])
+                        infill=layer == "Walls-Ext-Cellulose", band=band)
         out += framing(sd, storeys)
-    for name, x_face, inward in gables:
+    for g in gables:
         for layer, o0, o1 in LAYERS:
-            x0 = min(x_face + inward * o0, x_face + inward * o1)
-            out.append(prism(f"{name} {layer.split('-')[-1].lower()}", layer,
-                             [(x0, 0, plate_z), (x0, depth, plate_z), (x0, depth / 2, ridge_z)],
-                             (o1 - o0, 0, 0)))
+            c0 = min(g.face + g.inward * o0, g.face + g.inward * o1)
+            t = o1 - o0
+            for i, poly in enumerate(g.pieces()):
+                if g.axis == "y":
+                    pts, vec = [(c0, a, z) for a, z in poly], (t, 0, 0)
+                else:
+                    pts, vec = [(a, c0, z) for a, z in poly], (0, t, 0)
+                out.append(prism(f"{g.name} {layer.split('-')[-1].lower()} {i}", layer, pts, vec))
+        c_mid = g.face + g.inward * THICKNESS / 2
+        for i, (a, b, sill, head) in enumerate(g.windows):
+            if g.axis == "y":
+                out.append(box(f"{g.name} window {i + 1}", "Glazing",
+                               c_mid - 0.03, a, sill, c_mid + 0.03, b, head))
+            else:
+                out.append(box(f"{g.name} window {i + 1}", "Glazing",
+                               a, c_mid - 0.03, sill, b, c_mid + 0.03, head))
     return out
 
 
@@ -144,3 +198,26 @@ def framing(sd, storeys):
             if row == "outer" and nb > zt:
                 blk(f"{tag} rim board", a_start, a_end, c0, c1, zt, nb)
     return E
+
+
+def assembly_html():
+    rows = "".join(
+        f"<tr><td>{layer}</td><td class='n'>{'' if t is None else f'{t:g}&quot;'}</td>"
+        f"<td class='n'>{'' if r is None else f'R-{r:g}'}</td></tr>"
+        for layer, t, r in ASSEMBLY_TABLE)
+    r_total = sum(r for _, _, r in ASSEMBLY_TABLE if r)
+    return f"""
+<div class="wide">
+  <h2>Exterior wall: 8&quot; double-stud, dense-pack cellulose</h2>
+  <p>Two rows of 2x4 studs at 24&quot; on centre with a 1&quot; gap between them make an 8&quot;
+  cavity filled with dense-pack cellulose. The gap means no stud runs from inside to outside,
+  so the only thermal bridges are the plates, headers and rim. The outer row carries the floor and roof;
+  the inner row is non-bearing and holds wiring and plumbing without breaching the air barrier.
+  Overall thickness is 9&quot; plus siding.</p>
+  <table><tr><th>Layer, outside to inside</th><th style="text-align:right">Thickness</th>
+  <th style="text-align:right">Approx. R</th></tr>{rows}
+  <tr><td><b>Centre-of-wall, nominal</b></td><td class="n">9&quot;</td><td class="n"><b>about R-{r_total:.0f}</b></td></tr></table>
+  <p>Whole-wall R after framing losses is closer to R-26. In cold or mixed climates, use a
+  vapour-open sheathing or a ventilated rainscreen so the sheathing can dry; I can tune this
+  once we know the climate zone.</p>
+</div>"""

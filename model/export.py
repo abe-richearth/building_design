@@ -104,7 +104,7 @@ def viewer_data(elements, layers, rooms, levels, label_at, summary):
             "v": [round(float(x), 3) for x in v.flatten()],
             "f": [int(i) for i in f.flatten()],
         })
-    from design import room_area  # noqa: E402  (local import keeps this module generic)
+    from common import room_area  # noqa: E402
     room_list = []
     for level, name, rect, sub in rooms:
         cx, cy = label_at.get(name, ((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2))
@@ -163,6 +163,8 @@ EQUIP_LABELS = {
     "Kitchen island": "Island",
     "Dining table": "Dining",
     "Sofa": "Sofa",
+    "Armchair": "Chair",
+    "Island / peninsula": "Island",
     "Steinway Model S case (ebony)": "Steinway S",
     "Piano bench (30\" x 14\")": "Bench",
     "Queen bed": "Queen bed",
@@ -201,7 +203,7 @@ def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=Fal
             continue
         crosses = lo[2] < c < hi[2]
         if e.layer == "Studio-Zones":
-            if level == "ground":
+            if f - 0.1 <= lo[2] < c:
                 below.append(rect(lo, hi, "zone", e.name))
                 labels.append(f'<text class="zlabel" x="{X(lo[0]) + .25:.2f}" '
                               f'y="{Y(hi[1]) + .75:.2f}">{e.name}</text>')
@@ -227,6 +229,9 @@ def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=Fal
             continue
         if e.layer == "Doors" and crosses:
             continue  # drawn as swings below
+        if e.layer.startswith("Walls") and not crosses and f - 0.1 <= lo[2] and hi[2] < c:
+            below.append(rect(lo, hi, "below", e.name))   # low walls, e.g. a stair guard
+            continue
         if e.layer.startswith("Walls") and crosses:
             cls = {"Walls-Ext-Cellulose": "insul", "Walls-Ext-Framing": "stud",
                    "Walls-Interior": "cut-int"}.get(e.layer, "cut")
@@ -265,25 +270,28 @@ def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=Fal
                                    f'x2="{X(mid + off):.2f}" y2="{Y(p1):.2f}"/>')
             continue
         side = 1 if swing[0] == "+" else -1
-        hinge, free = (a, b) if swing[1] == "a" else (b, a)
-        w = abs(b - a)
-        if axis == "x":
-            hx, hy = hinge, mid
-            lx, ly = hinge, mid + side * w
-            fx, fy = free, mid
-        else:
-            hx, hy = mid, hinge
-            lx, ly = mid + side * w, hinge
-            fx, fy = mid, free
-        overlay.append(f'<line class="leaf" x1="{X(hx):.2f}" y1="{Y(hy):.2f}" '
-                       f'x2="{X(lx):.2f}" y2="{Y(ly):.2f}"/>')
-        # arc from leaf tip to the free jamb, centred on the hinge
-        cross = (lx - hx) * (fy - hy) - (ly - hy) * (fx - hx)
-        sweep = 1 if cross < 0 else 0  # svg y is flipped
-        overlay.append(f'<path class="swing" d="M{X(lx):.2f},{Y(ly):.2f} A{w:.2f},{w:.2f} 0 0 '
-                       f'{sweep} {X(fx):.2f},{Y(fy):.2f}"/>')
+        # "d" = a pair of leaves meeting in the middle; otherwise hinge at a or b
+        leaves = ([(a, (a + b) / 2), (b, (a + b) / 2)] if swing[1] == "d"
+                  else [(a, b) if swing[1] == "a" else (b, a)])
+        for hinge, free in leaves:
+            w = abs(free - hinge)
+            if axis == "x":
+                hx, hy = hinge, mid
+                lx, ly = hinge, mid + side * w
+                fx, fy = free, mid
+            else:
+                hx, hy = mid, hinge
+                lx, ly = mid + side * w, hinge
+                fx, fy = mid, free
+            overlay.append(f'<line class="leaf" x1="{X(hx):.2f}" y1="{Y(hy):.2f}" '
+                           f'x2="{X(lx):.2f}" y2="{Y(ly):.2f}"/>')
+            # arc from leaf tip to the free jamb, centred on the hinge
+            cross = (lx - hx) * (fy - hy) - (ly - hy) * (fx - hx)
+            sweep = 1 if cross < 0 else 0  # svg y is flipped
+            overlay.append(f'<path class="swing" d="M{X(lx):.2f},{Y(ly):.2f} A{w:.2f},{w:.2f} '
+                           f'0 0 {sweep} {X(fx):.2f},{Y(fy):.2f}"/>')
 
-    from design import room_area
+    from common import room_area
     for lvl, name, r, sub in rooms:
         if lvl != level:
             continue

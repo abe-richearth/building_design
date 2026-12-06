@@ -151,16 +151,22 @@ def wall(name, layer, axis, along0, along1, across0, across1, z0, z1,
 
     out = []
     ops = sorted(openings, key=lambda o: o.a)
-    cursor = along0
+    # Split the wall into vertical strips at every opening edge, then fill each
+    # strip from bottom to top around the openings that pass through it. This
+    # copes with openings on different floors that overlap side to side.
+    edges = sorted({along0, along1, *(o.a for o in ops), *(o.b for o in ops)})
+    for k, (s0, s1) in enumerate(zip(edges, edges[1:])):
+        holes = sorted((o for o in ops if o.a <= s0 + 1e-9 and o.b >= s1 - 1e-9),
+                       key=lambda o: o.sill)
+        z = z0
+        for j, o in enumerate(holes):
+            out.append(blk(f"{name} piece {k}.{j}", layer, s0, s1, across0, across1, z, o.sill))
+            z = max(z, o.head)
+        out.append(blk(f"{name} piece {k}.{len(holes)}", layer, s0, s1, across0, across1, z, z1))
     mid = (band[0] + band[1]) / 2
-    for i, o in enumerate(ops):
-        out.append(blk(f"{name} pier {i}", layer, cursor, o.a, across0, across1, z0, z1))
-        out.append(blk(f"{name} below {o.name or i}", layer, o.a, o.b, across0, across1, z0, o.sill))
-        out.append(blk(f"{name} above {o.name or i}", layer, o.a, o.b, across0, across1, o.head, z1))
-        t = 0.06
-        if not infill:
-            pass
-        elif o.kind == "window":
+    t = 0.06
+    for i, o in enumerate(ops if infill else ()):
+        if o.kind == "window":
             out.append(blk(o.name or f"{name} window {i}", "Glazing",
                            o.a, o.b, mid - t / 2, mid + t / 2, o.sill, o.head,
                            window=True, axis=axis, wall=band))
@@ -172,8 +178,6 @@ def wall(name, layer, axis, along0, along1, across0, across1, z0, z1,
             out.append(blk(o.name or f"{name} door {i}", "Doors",
                            o.a, o.b, mid - 0.075, mid + 0.075, o.sill, o.head,
                            door="door", swing=o.swing, axis=axis, wall_mid=mid))
-        cursor = o.b
-    out.append(blk(f"{name} pier end", layer, cursor, along1, across0, across1, z0, z1))
     out = [e for e in out if e is not None]
     for e in out:
         e.meta.setdefault("level", level)

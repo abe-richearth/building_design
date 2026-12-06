@@ -1,4 +1,4 @@
-<title>Print Studio + ADU</title>
+<title>__TITLE__</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -104,8 +104,8 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
 <div class="app">
   <header>
     <div class="brand">
-      <h1>Print Studio + ADU</h1>
-      <span>Concept v1 · 36' × 24' footprint · two storeys</span>
+      <h1>__TITLE__</h1>
+      <span>__SUBTITLE__</span>
     </div>
     <nav role="tablist" aria-label="Views">
       <button role="tab" id="t-model" aria-controls="tab-model" aria-selected="true">3D model</button>
@@ -124,9 +124,7 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
         <div>
           <h2>Show</h2>
           <div class="btns" id="presets">
-            <button class="btn on" data-cut="31">Whole building</button>
-            <button class="btn" data-cut="19.5">ADU floor</button>
-            <button class="btn" data-cut="8.5">Studio floor</button>
+__PRESETS__
             <button class="btn" data-cut="31" data-lbl="1">Room labels</button>
           </div>
         </div>
@@ -141,7 +139,7 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
             <button class="btn" data-cam="sw">From southwest</button>
             <button class="btn" data-cam="ne">From northeast</button>
             <button class="btn" data-cam="top">Top down</button>
-            <button class="btn" data-cam="in">Inside studio</button>
+            <button class="btn" data-cam="in">__IN_LABEL__</button>
           </div>
         </div>
         <div>
@@ -213,7 +211,7 @@ sun.castShadow = true;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
-sun.target.position.set(18, 0, -12);
+sun.target.position.set(DATA.view.center[0], 0, DATA.view.center[2]);
 scene.add(sun, sun.target);
 
 const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 31);
@@ -267,24 +265,19 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 // ---------- cameras ----------
-const CAMS = {
-  sw: { pos: [-34, 30, 40], tgt: [18, 9, -12] },
-  ne: { pos: [72, 34, -66], tgt: [18, 9, -12] },
-  top: { pos: [18.01, 85, -12], tgt: [18, 0, -12] },
-  in: { pos: [30.5, 5.8, -15], tgt: [5, 2.5, -13] },
-};
+const CAMS = DATA.view.cams;
 function setCam(k) {
   const c = CAMS[k];
   camera.position.set(...c.pos); controls.target.set(...c.tgt); controls.update();
   document.querySelectorAll('#cams .btn').forEach(b => b.classList.toggle('on', b.dataset.cam === k));
-  if (k === 'in') setCut(10.5);
+  if (k === 'in') setCut(DATA.view.inCut);
 }
 
 // ---------- section cut ----------
 const cutr = document.getElementById('cutr'), cutv = document.getElementById('cutv');
 function setCut(h) {
   cutPlane.constant = h; cutr.value = h;
-  cutv.textContent = h >= 30.5 ? 'above roof' : `${h.toFixed(2).replace(/\.?0+$/, '')} ft above studio floor`;
+  cutv.textContent = h >= 30.5 ? 'above roof' : `${h.toFixed(2).replace(/\.?0+$/, '')} ft above ground floor`;
   document.querySelectorAll('#presets .btn[data-cut]:not([data-lbl])').forEach(b =>
     b.classList.toggle('on', Math.abs(+b.dataset.cut - h) < 0.01));
   updateLabels();

@@ -1,0 +1,322 @@
+"""Scheme B: ADU on the ground floor, print studio above.
+
+30' north-south x 25' east-west, ridge running north-south so the gables
+face north and south. The north gable is glazed for studio north light; the
+south gable has loading doors and a hoist beam for getting the press upstairs.
+
+Units: feet. x = east, y = north, z = up. Origin = SW corner of the
+building, top of ground-floor slab.
+"""
+import walls
+from common import LAYERS, room_area, rooms_html, viewer_settings  # noqa: F401
+from furniture import etching_press, steinway_s
+from geometry import Opening as O, box, prism, wall
+
+# ---------------------------------------------------------------------------
+# Key parameters
+# ---------------------------------------------------------------------------
+LENGTH = 25.0            # east-west, exterior face to exterior face
+DEPTH = 30.0             # north-south (the ridge runs this way)
+EXT_WALL = walls.THICKNESS
+INT_WALL = 0.375
+
+FLOOR2 = 10.5            # ADU floor-to-floor: 9'-2" ceiling under a deep studio floor
+FLOOR_THICK = 16 / 12    # deeper floor framing to carry the press
+PLATE = FLOOR2 + 8.0     # studio walls 8' to the plate, vaulted above
+PITCH = 6 / 12
+EAVE = 1.5               # east & west overhangs
+RAKE = 1.0               # north & south overhangs
+ROOF_THICK = 0.8
+RIDGE = PLATE + PITCH * LENGTH / 2
+
+STAIR_X0 = LENGTH - EXT_WALL - 3.625   # studio stair runs up the east wall
+RISERS = 18
+RISE = FLOOR2 / RISERS                 # 7"
+TREAD = 10 / 12
+STAIR_Y0 = 4.0
+STAIR_Y1 = STAIR_Y0 + (RISERS - 1) * TREAD
+
+_W, _N, _E = EXT_WALL, DEPTH - EXT_WALL, LENGTH - EXT_WALL
+_SP = STAIR_X0 - INT_WALL               # ADU side of the stair partition
+_X = 19.5                               # bedroom / bath wall (south face)
+_WET = (15.5, 22.5)                     # studio wet room: SW corner of its walls
+
+ROOMS = [
+    ("ground", "Living / Kitchen", (_W, _W, _SP, _X), []),
+    ("ground", "Bedroom", (_W, _X + INT_WALL, 12.0, _N), []),
+    ("ground", "Bath", (12.375, _X + INT_WALL, _SP, _N), []),
+    ("ground", "Studio stair", (STAIR_X0, _W, _E, 18.5), []),
+    ("ground", "Mech / storage", (STAIR_X0, 18.875, _E, _N), []),
+    ("upper", "Print Studio", (_W, _W, _SP, _N), [(_WET[0], _WET[1], _SP, _N)]),
+    ("upper", "Wet room", (_WET[0] + INT_WALL, _WET[1] + INT_WALL, _E, _N), []),
+    ("upper", "Landing", (STAIR_X0, STAIR_Y1, _E, _WET[1]), []),
+]
+LABEL_AT = {
+    "Living / Kitchen": (8.5, 12.0),
+    "Bath": (16.6, 24.6),
+    "Studio stair": (22.4, 12.0),
+    "Mech / storage": (22.4, 23.5),
+    "Print Studio": (9.0, 14.4),
+    "Wet room": (19.0, 25.2),
+}
+LABEL_VERTICAL = {"Studio stair", "Mech / storage", "Landing"}
+
+ZONES = [
+    ("Press clearance", (1.5, 16.2, 13.5, 23.2)),
+    ("Dirty zone", (2.0, 24.0, 15.25, _N)),
+    ("Clean zone", (_W + 0.1, 1.0, 14.0, 13.5)),
+]
+
+LEVELS = {
+    "ground": {"title": "Ground floor: ADU", "floor": 0.0, "cut": 4.0},
+    "upper": {"title": "Upper floor: Print Studio", "floor": FLOOR2, "cut": FLOOR2 + 4.0},
+}
+
+
+def build():
+    E = []
+    L, D = LENGTH, DEPTH
+    u = FLOOR2
+
+    # --- site & slab ---------------------------------------------------------
+    E.append(box("Ground", "Site", -24, -22, -0.55, L + 24, D + 18, -0.5))
+    E.append(box("Path to studio stair", "Slab", 20.5, -10, -0.5, 24.5, 0, -0.05))
+    E.append(box("Path to ADU entry", "Slab", -10, 9.0, -0.5, 0, 14.0, -0.05))
+    E.append(box("Ground floor slab", "Slab", 0, 0, -0.5, L, D, 0, level="ground"))
+
+    # --- exterior walls -----------------------------------------------------------
+    south = [
+        O(2, 8, 2, 7.5, name="Living south window 1"),
+        O(10, 17, 2, 7.5, name="Living south window 2"),
+        O(21, 24, 0, 7, "door", "+b", name="Studio entry door"),
+        O(3, 7, u + 3, u + 7, name="Studio south window"),
+        O(9.5, 15.5, u, u + 7, "door", "+d", name="Studio loading doors (pair, 6')"),
+        O(21.5, 23.5, u + 3, u + 7, name="Stair window"),
+    ]
+    north = [
+        O(3, 8, 2.5, 7, name="Bedroom north window"),
+        O(15, 18, 5, 7, name="Bath window"),
+        O(2.5, 7, u + 3, u + 7.5, name="Studio north window 1"),
+        O(8.5, 13.5, u + 3, u + 7.5, name="Studio north window 2"),
+        O(17, 21, u + 4.25, u + 7, name="Wet room window"),
+    ]
+    west = [
+        O(3, 9, 2, 7.5, name="Living west window"),
+        O(10, 13, 0, 7, "door", "+a", name="ADU entry door"),
+        O(15, 18.5, 3, 7, name="Dining west window"),
+        O(22, 26, 2.5, 7, name="Bedroom west window"),
+        O(3, 7, u + 4.25, u + 7, name="Studio west window 1"),
+        O(9, 13, u + 4.25, u + 7, name="Studio west window 2"),
+    ]
+    east = [
+        O(9, 12, 4, 7, name="Stair hall window"),
+        O(24, 27, 0, 7, "door", "-a", name="Mech room door"),
+        O(9, 13, u + 3, u + 7, name="Stair upper window"),
+    ]
+    sides = [
+        walls.Side("South wall", "x", 0, +1, L, south),
+        walls.Side("North wall", "x", D, -1, L, north),
+        walls.Side("West wall", "y", 0, +1, D, west),
+        walls.Side("East wall", "y", L, -1, D, east),
+    ]
+    storeys = [(0, FLOOR2 - FLOOR_THICK), (FLOOR2, PLATE)]
+    north_light = (8.5, 16.5, PLATE + 0.5, PLATE + 3.75)   # glass high in the north gable
+    E += walls.build_walls(sides, 0, PLATE, storeys, gables=[
+        walls.Gable("South gable", "x", 0, +1, L, PLATE, RIDGE),
+        walls.Gable("North gable", "x", D, -1, L, PLATE, RIDGE, windows=[north_light]),
+    ])
+
+    # --- upper floor (stair opening cut out) ---------------------------------------
+    z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
+    E.append(box("Studio floor (16\" deep, sized for the press)", "Floors",
+                 _W, _W, z0, STAIR_X0, _N, z1, level="upper"))
+    E.append(box("Studio floor at landing", "Floors", STAIR_X0, STAIR_Y1, z0, _E, _N, z1,
+                 level="upper"))
+
+    # --- roof: ridge north-south ------------------------------------------------------
+    t = ROOF_THICK
+    z_eave = PLATE - PITCH * EAVE
+    for nm, x_eave in (("West roof", -EAVE), ("East roof", L + EAVE)):
+        poly = [(x_eave, -RAKE, z_eave), (L / 2, -RAKE, RIDGE),
+                (L / 2, -RAKE, RIDGE + t), (x_eave, -RAKE, z_eave + t)]
+        E.append(prism(nm, "Roof", poly, (0, D + 2 * RAKE, 0)))
+
+    # --- ground floor partitions (ADU) -------------------------------------------------
+    g, iw, top = "ground", INT_WALL, FLOOR2 - FLOOR_THICK
+    E += wall("Stair partition (1-hr, ADU / studio)", "Walls-Interior", "y", _W, _N,
+              _SP, STAIR_X0, 0, top, level=g)
+    E += wall("Stair hall end wall", "Walls-Interior", "x", STAIR_X0, _E, 18.5, 18.875, 0, top,
+              level=g)
+    E += wall("Bedroom / bath south wall", "Walls-Interior", "x", _W, _SP, _X, _X + iw, 0, top,
+              [O(9.0, 11.67, 0, 7, "door", "+a", name="Bedroom door"),
+               O(14.0, 16.5, 0, 7, "door", "+a", name="Bath door")], g)
+    E += wall("Bedroom / bath wall", "Walls-Interior", "y", _X + iw, _N, 12.0, 12.0 + iw, 0, top,
+              level=g)
+
+    # --- upper floor partitions (studio) -----------------------------------------------
+    up = "upper"
+    E += wall("Stair guard wall (42\")", "Walls-Interior", "y", _W, STAIR_Y1, _SP, STAIR_X0,
+              u, u + 3.5, level=up)
+    wx, wy = _WET
+    E += wall("Wet room south wall", "Walls-Interior", "x", wx, _E, wy, wy + iw, u, u + 8,
+              level=up)
+    E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, u + 8,
+              [O(23.5, 26.5, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
+    E.append(box("Wet room ceiling (keeps fumes in)", "Walls-Interior", wx + iw, wy + iw, u + 8,
+                 _E, _N, u + 8.1))
+
+    # --- stair (studio only, from its own door on the south) ---------------------------
+    sx0, sx1 = STAIR_X0, _E
+    for i in range(RISERS - 1):
+        y = STAIR_Y0 + i * TREAD
+        E.append(box(f"Tread {i + 1}", "Stair", sx0, y, (i + 1) * RISE - 0.15,
+                     sx1, y + TREAD + 0.08, (i + 1) * RISE, level=g if i < 6 else None))
+    E.append(prism("Stair stringer", "Stair",
+                   [(sx1 - 0.15, STAIR_Y0, 0), (sx1 - 0.15, STAIR_Y1, FLOOR2 - RISE),
+                    (sx1 - 0.15, STAIR_Y1, FLOOR2), (sx1 - 0.15, STAIR_Y0, RISE)],
+                   (0.15, 0, 0)))
+    E.append(box("Handrail", "Stair", sx0 + 0.05, STAIR_Y0, 3.0, sx0 + 0.2, STAIR_Y1, 3.15))
+
+    # --- ADU furniture -------------------------------------------------------------------
+    f = "ADU-Furniture"
+    E.append(box("Sofa", f, 1.0, 2.5, 0, 4.0, 9.5, 2.75, level=g))
+    E.append(box("Coffee table", f, 5.0, 4.5, 0, 7.0, 7.5, 1.5, level=g))
+    # piano: pianist faces the south window, lid opens west toward the sofa
+    E += steinway_s(kx=16.5, yn=10.0, z=0, facing="south")
+    E.append(box("Kitchen counter", f, _SP - 2.15, 11.5, 0, _SP, 17.0, 3, level=g))
+    E.append(box("Refrigerator", f, _SP - 2.5, 17.0, 0, _SP, _X - 0.1, 6.5, level=g))
+    E.append(box("Island / peninsula", f, 13.5, 14.0, 0, 16.5, 17.0, 3, level=g))
+    E.append(box("Dining table", f, 4.5, 14.5, 0, 9.5, 17.5, 2.5, level=g))
+    E.append(box("Closet", f, 1.0, _X + iw, 0, 7.0, _X + iw + 2.0, 8, level=g))
+    E.append(box("Queen bed", f, 5.3, 22.75, 0, 11.95, 27.75, 2, level=g))
+    E.append(box("Bathtub / shower", f, 12.4, _N - 2.5, 0, 17.4, _N - 0.05, 1.75, level=g))
+    E.append(box("Toilet", f, 18.6, 23.5, 0, 20.15, 25.8, 1.4, level=g))
+    E.append(box("Vanity", f, 18.4, 20.0, 0, 20.2, 23.0, 2.8, level=g))
+    E.append(box("Stacked washer/dryer", f, 12.4, 23.5, 0, 14.9, 26.0, 6, level=g))
+    E.append(box("Heat pump water heater", f, 22.0, 27.0, 0, 23.5, 28.5, 5.5, level=g))
+
+    # --- studio equipment ----------------------------------------------------------------
+    s = "Studio-Equipment"
+    E += etching_press(px=7.5, py=19.7, z=u)   # sits over the bedroom / bath wall line
+    E.append(box("Inking table (glass slab top)", s, 4.0, _N - 2.75, u, 10.0, _N - 0.1, u + 3,
+                 level=up))
+    E.append(box("Glass inking slab", "Glazing", 4.5, _N - 2.5, u + 3, 9.5, _N - 0.35, u + 3.08,
+                 level=up))
+    E.append(box("Paper prep / blotter table", s, 15.0, 14.5, u, 18.0, 20.5, u + 3, level=up))
+    E.append(box("Paper soaking tray", s, 15.0, 11.5, u, 18.0, 14.0, u + 2.6, level=up))
+    E.append(box("Flat files 1", s, _W + 0.1, 3.0, u, _W + 3.75, 7.5, u + 3.5, level=up))
+    E.append(box("Flat files 2", s, _W + 0.1, 7.5, u, _W + 3.75, 12.0, u + 3.5, level=up))
+    E.append(box("Clean work table", s, 6.5, 8.0, u, 12.5, 12.0, u + 3, level=up))
+    E.append(box("Drying rack", s, _SP - 1.85, 3.0, u, _SP - 0.1, 8.0, u + 5, level=up))
+    E.append(box("Deep sink (5' stainless)", s, 16.5, _N - 2.1, u, 21.5, _N - 0.1, u + 3,
+                 level=up))
+    E.append(box("Fume hood base", s, _E - 2.1, 24.0, u, _E - 0.1, 27.0, u + 3, level=up))
+    E.append(box("Fume hood (ducted)", s, _E - 2.1, 24.0, u + 3, _E - 0.1, 27.0, u + 7,
+                 level=up))
+    E.append(box("Fume hood exhaust duct", s, _E - 1.45, 25.15, u + 7, _E - 0.75, 25.85, PLATE + 0.8))
+    E.append(box("Hoist beam (1/2-ton trolley, for the press)", s,
+                 L / 2 - 0.25, -4.0, RIDGE - 1.45, L / 2 + 0.25, 3.0, RIDGE - 0.85))
+    E.append(box("Loading door guard rail (removable)", "Doors", 9.5, -0.35, u + 3.0, 15.5, -0.2,
+                 u + 3.15))
+    for nm, rect in ZONES:
+        x0, y0, x1, y1 = rect
+        E.append(box(nm, "Studio-Zones", x0, y0, u, x1, y1, u + 0.02, level=up, zone=True))
+    return E
+
+
+def summary():
+    gross = LENGTH * DEPTH
+    stair = (LENGTH - _SP) * (18.875)            # studio stair hall on the ground floor
+    return {
+        "footprint": f"{DEPTH:g}' N-S x {LENGTH:g}' E-W",
+        "gross_per_floor": gross,
+        "adu_gross": gross - stair,
+        "studio_gross": gross,
+        "stair_gross": stair,
+        "adu_ceiling": FLOOR2 - FLOOR_THICK,
+        "studio_plate": PLATE - FLOOR2,
+        "studio_peak": RIDGE - FLOOR2 - 0.8,
+        "ridge_height": RIDGE + ROOF_THICK,
+        "roof_pitch": f"{int(PITCH * 12)}:12",
+    }
+
+
+TITLE = "Studio Loft + ADU"
+SUBTITLE = "Scheme B · ADU below, studio above · 30' × 25' · ridge north-south"
+FLOOR_NAMES = {"ground": "Ground", "upper": "Upper"}
+VIEW = viewer_settings(LENGTH, DEPTH,
+                       presets=[["Whole building", 31], ["Studio floor", FLOOR2 + 7.5],
+                                ["ADU floor", 7.5]],
+                       inside={"pos": [18.5, FLOOR2 + 5.5, -3.0], "tgt": [7.5, FLOOR2 + 5.0, -27]},
+                       inside_label="Inside studio", inside_cut=31)
+
+
+def brief():
+    s = summary()
+    return f"""
+<div>
+  <h2>The idea</h2>
+  <p>The ADU sits at grade, so the home has step-free entry, a short walk from the street, and
+  room for the piano. The print studio is a vaulted loft above, under a roof whose ridge runs
+  north-south. That puts a gable on the north, which is glazed high up for steady north light,
+  and a gable on the south with a pair of 6' loading doors and a hoist beam for lifting the press,
+  paper and flat files in.</p>
+  <p>The studio has its own door and enclosed stair on the east side and never connects to the
+  ADU. Wet work is in a closed room in the northeast corner, directly over the ADU bath, so drains
+  stack and the fume-hood duct runs straight up.</p>
+</div>
+<div>
+  <h2>Key numbers</h2>
+  <table>
+    <tr><td>Footprint</td><td class="n">{s['footprint']}</td></tr>
+    <tr><td>Gross area per floor</td><td class="n">{s['gross_per_floor']:,.0f} sf</td></tr>
+    <tr><td>ADU (gross, excl. studio stair)</td><td class="n">{s['adu_gross']:,.0f} sf</td></tr>
+    <tr><td>Studio (gross, incl. stair opening)</td><td class="n">{s['studio_gross']:,.0f} sf</td></tr>
+    <tr><td>ADU ceiling height</td><td class="n">{s['adu_ceiling']:.2f} ft</td></tr>
+    <tr><td>Studio wall height / peak</td><td class="n">{s['studio_plate']:g} ft / about {s['studio_peak']:.0f} ft</td></tr>
+    <tr><td>Roof pitch / ridge height</td><td class="n">{s['roof_pitch']} / {s['ridge_height']:.1f} ft</td></tr>
+  </table>
+</div>
+{rooms_html(ROOMS, FLOOR_NAMES)}
+<div>
+  <h2>What changes with the studio upstairs</h2>
+  <ul>
+    <li><b>The press needs structure.</b> A loaded etching press can weigh 1,000 to 2,500 lb on a
+    small footprint. The studio floor is drawn 16&quot; deep, and the press sits over the
+    bedroom/bath wall line so a beam can carry it to the foundation. An engineer should size this
+    for your actual press.</li>
+    <li><b>Getting the press up.</b> Presses usually come apart for moving, but the bed and frame
+    are still heavy. The hoist beam over the south loading doors takes a chain hoist; the doors
+    get a removable guard rail.</li>
+    <li><b>Wet work over a dwelling.</b> The wet room needs a waterproof floor with a curb or pan,
+    and a sealed ceiling so fumes stay in the hood's reach. Any acid or ferric waste needs
+    collecting or neutralizing, never pouring down a drain that runs through the ADU.</li>
+    <li><b>Sound both ways.</b> A press is quiet, but footsteps and rolling carts are not. The
+    floor gets insulation and a resilient ceiling below, which also keeps the piano out of the studio.</li>
+    <li><b>Height.</b> The ridge is {s['ridge_height']:.1f} ft, near the 25 ft cap many cities set
+    for ADUs. A 5:12 roof would bring it down about 1 ft.</li>
+  </ul>
+</div>
+<div>
+  <h2>Compared with Scheme A</h2>
+  <ul>
+    <li>ADU at grade: step-free and better for aging in place, but smaller (about
+    {s['adu_gross']:,.0f} sf gross against about 750 sf).</li>
+    <li>Studio: brighter and more private, with a vaulted ceiling and north gable glass, but the
+    press, paper and supplies all go up a flight of stairs.</li>
+    <li>Footprint 750 sf against 864 sf, which helps on a tight lot or with lot-coverage limits.</li>
+    <li>No studio WC. The studio would share the ADU bath, which only works if you live there.</li>
+  </ul>
+</div>
+{walls.assembly_html()}
+<div class="wide q">
+  <h2>Questions for you</h2>
+  <ol>
+    <li><b>Your press.</b> Make, bed size and weight decide the floor structure and how we lift it.</li>
+    <li><b>Who uses the studio?</b> If it's only you and you live in the ADU, sharing the bath is fine.
+    If others will work there, it needs its own WC.</li>
+    <li><b>Site.</b> Which way is the street? I assumed south, with the ADU entry on the west.</li>
+    <li><b>Height limit.</b> Do you know your city's ADU height cap?</li>
+  </ol>
+</div>
+"""

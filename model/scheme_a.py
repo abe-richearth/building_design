@@ -1,4 +1,4 @@
-"""Concept v1: print studio on the ground floor, ADU above.
+"""Scheme A: print studio on the ground floor, ADU above (36' x 24', ridge east-west).
 
 This file is the single source of truth for the design. Change a number
 here, run `python build.py`, and every output (Rhino file, 3D viewer,
@@ -8,6 +8,7 @@ Units: feet. x = east, y = north, z = up. Origin = SW corner of the
 building, top of ground-floor slab.
 """
 import walls
+from furniture import steinway_s
 from geometry import Opening as O, box, cylinder_y, prism, wall
 
 # ---------------------------------------------------------------------------
@@ -34,25 +35,7 @@ TREAD = 10 / 12
 STAIR_Y0 = 4.0                         # first riser
 STAIR_Y1 = STAIR_Y0 + (RISERS - 1) * TREAD   # top riser = upper landing edge
 
-LAYERS = {
-    # name: (rgb, opacity)
-    "Site":              ((0.62, 0.68, 0.56), 1.0),
-    "Slab":              ((0.62, 0.62, 0.60), 1.0),
-    "Walls-Ext-Sheathing": ((0.93, 0.92, 0.89), 1.0),
-    "Walls-Ext-Cellulose": ((0.72, 0.70, 0.66), 1.0),
-    "Walls-Ext-Framing":   ((0.86, 0.72, 0.50), 1.0),
-    "Walls-Ext-Drywall":   ((0.98, 0.98, 0.97), 1.0),
-    "Walls-Interior":    ((0.97, 0.97, 0.95), 1.0),
-    "Floors":            ((0.78, 0.66, 0.50), 1.0),
-    "Roof":              ((0.33, 0.35, 0.38), 1.0),
-    "Glazing":           ((0.55, 0.75, 0.88), 0.35),
-    "Doors":             ((0.55, 0.40, 0.28), 1.0),
-    "Stair":             ((0.70, 0.56, 0.40), 1.0),
-    "Studio-Equipment":  ((0.20, 0.32, 0.45), 1.0),
-    "Studio-Zones":      ((0.95, 0.55, 0.20), 0.30),
-    "ADU-Furniture":     ((0.62, 0.70, 0.62), 1.0),
-    "ADU-Piano":         ((0.07, 0.07, 0.08), 1.0),
-}
+from common import LAYERS, room_area, rooms_html, viewer_settings  # noqa: E402,F401
 
 # interior faces of the exterior walls, and the studio side of the stair partition
 _W, _N, _E = EXT_WALL, DEPTH - EXT_WALL, LENGTH - EXT_WALL
@@ -138,9 +121,10 @@ def build():
         walls.Side("East wall", "y", L, -1, D, east),
     ]
     storeys = [(0, FLOOR2 - FLOOR_THICK), (FLOOR2, PLATE)]
-    E += walls.build_walls(sides, 0, PLATE, storeys,
-                           gables=[("West gable", 0, +1), ("East gable", L, -1)],
-                           plate_z=PLATE, ridge_z=RIDGE, depth=D)
+    E += walls.build_walls(sides, 0, PLATE, storeys, gables=[
+        walls.Gable("West gable", "y", 0, +1, D, PLATE, RIDGE),
+        walls.Gable("East gable", "y", L, -1, D, PLATE, RIDGE),
+    ])
 
     # --- upper floor (stair opening cut out) ---------------------------------
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
@@ -251,69 +235,10 @@ def build():
     return E
 
 
-# Steinway Model S outline, in feet. u runs across the keyboard from the bass
-# end (0) to the treble end; v runs from the front of the keys toward the tail.
-# 4'-10" (148 cm) wide x 5'-1" (155 cm) long.
-STEINWAY_S_WIDTH = 148 / 30.48
-STEINWAY_S_LENGTH = 155 / 30.48
-_KEYS = 0.55   # how far the keys stand proud of the case front
-_S_OUTLINE = [
-    (0.00, _KEYS), (0.00, 4.55),                      # straight bass-side spine
-    (0.12, 4.82), (0.40, 5.00), (0.80, STEINWAY_S_LENGTH), (1.25, 5.05),  # rounded tail
-    (1.62, 4.92), (1.95, 4.68), (2.30, 4.30),         # bentside, concave S-curve
-    (2.75, 3.80), (3.30, 3.30), (3.90, 2.80),
-    (4.40, 2.25), (4.72, 1.75), (STEINWAY_S_WIDTH, 1.30),
-    (STEINWAY_S_WIDTH, _KEYS),                        # straight treble side
-]
-
-
-def steinway_s(kx, yn, z, layer="ADU-Piano"):
-    """A Steinway Model S grand with the front of its keys at x = kx, its bass
-    side at y = yn, standing on the floor at height z. The pianist faces +x,
-    so the treble side (where the lid opens) is to the south."""
-    def w(u, v, h):
-        return (kx + v, yn - u, z + h)
-
-    def outline(h):
-        return [w(u, v, h) for u, v in _S_OUTLINE]
-
-    W_ = STEINWAY_S_WIDTH
-    out = [
-        prism("Steinway Model S case (ebony)", layer, outline(1.95), (0, 0, 1.15)),
-        prism("Steinway Model S lid (closed)", layer, outline(3.10), (0, 0, 0.07), plan=False),
-        box("Steinway Model S keyboard (88 keys)", "ADU-Furniture",
-            kx, yn - W_ + 0.42, z + 2.15, kx + _KEYS, yn - 0.42, z + 2.36),
-        box("Steinway Model S key slip", layer, kx, yn - W_, z + 1.95, kx + _KEYS, yn, z + 2.15),
-        box("Steinway Model S cheek (bass)", layer, kx, yn - 0.42, z + 2.15, kx + _KEYS, yn,
-            z + 2.55),
-        box("Steinway Model S cheek (treble)", layer, kx, yn - W_, z + 2.15, kx + _KEYS,
-            yn - W_ + 0.42, z + 2.55),
-        box("Steinway Model S music desk", layer, kx + 0.95, yn - 3.6, z + 3.17, kx + 1.05,
-            yn - 1.25, z + 4.05),
-        box("Steinway Model S pedal lyre", layer, kx + 0.75, yn - 2.75, z, kx + 0.95,
-            yn - 2.1, z + 1.95),
-    ]
-    for nm, (u, v) in (("bass leg", (0.35, 0.85)), ("treble leg", (W_ - 0.35, 0.85)),
-                       ("tail leg", (0.75, 4.6))):
-        cx, cy, _ = w(u, v, 0)
-        out.append(box(f"Steinway Model S {nm}", layer, cx - 0.17, cy - 0.17, z,
-                       cx + 0.17, cy + 0.17, z + 1.95))
-    out.append(box("Piano bench (30\" x 14\")", layer, kx - 1.75, yn - W_ / 2 - 1.25, z,
-                   kx - 0.6, yn - W_ / 2 + 1.25, z + 1.6))
-    return out
-
-
 LEVELS = {
     "ground": {"title": "Ground floor: Print Studio", "floor": 0.0, "cut": 4.0},
     "upper": {"title": "Upper floor: ADU", "floor": FLOOR2, "cut": FLOOR2 + 4.0},
 }
-
-
-def room_area(rect, subtract):
-    a = (rect[2] - rect[0]) * (rect[3] - rect[1])
-    for r in subtract:
-        a -= (r[2] - r[0]) * (r[3] - r[1])
-    return a
 
 
 def summary():
@@ -330,3 +255,74 @@ def summary():
         "ridge_height": RIDGE + ROOF_THICK,
         "roof_pitch": f"{int(PITCH * 12)}:12",
     }
+
+
+TITLE = "Print Studio + ADU"
+SUBTITLE = "Scheme A · studio below, ADU above · 36' × 24' · ridge east-west"
+VIEW = viewer_settings(LENGTH, DEPTH,
+                       presets=[["Whole building", 31], ["ADU floor", 19.5], ["Studio floor", 8.5]],
+                       inside={"pos": [30.5, 5.8, -15], "tgt": [5, 2.5, -13]},
+                       inside_label="Inside studio", inside_cut=10.5)
+FLOOR_NAMES = {"ground": "Ground", "upper": "Upper"}
+
+
+def brief():
+    s = summary()
+    return f"""
+<div>
+  <h2>The idea</h2>
+  <p>A two-storey carriage-house type. The print studio sits on the ground floor, where the
+  concrete slab can carry an etching press (often 1,000 to 2,500 lb) and where an 8-foot sliding
+  door lets you move the press, paper and flat files in and out. The ADU sits above with its own
+  enclosed stair and street-side entry, so the dwelling never shares air with solvents or acid.</p>
+  <p>The studio's long north wall gets tall windows for even, shadow-free light over the inking
+  table. Wet work (sink, fume hood, etching) is grouped in one room on the north side, directly
+  under the ADU kitchen, so plumbing and exhaust stack.</p>
+</div>
+<div>
+  <h2>Key numbers</h2>
+  <table>
+    <tr><td>Footprint</td><td class="n">{s['footprint']}</td></tr>
+    <tr><td>Gross area per floor</td><td class="n">{s['gross_per_floor']:,.0f} sf</td></tr>
+    <tr><td>Studio (gross, excl. stair)</td><td class="n">{s['studio_gross']:,.0f} sf</td></tr>
+    <tr><td>ADU (gross, excl. stair)</td><td class="n">{s['adu_gross']:,.0f} sf</td></tr>
+    <tr><td>Shared stair / entry, each floor</td><td class="n">{s['shared_stair_gross']:,.0f} sf</td></tr>
+    <tr><td>Studio clear height</td><td class="n">{s['studio_clear_height']:g} ft</td></tr>
+    <tr><td>ADU wall height</td><td class="n">{s['adu_plate_height']:g} ft</td></tr>
+    <tr><td>Roof pitch / ridge height</td><td class="n">{s['roof_pitch']} / {s['ridge_height']:.1f} ft</td></tr>
+  </table>
+</div>
+{rooms_html(ROOMS, {"ground": "Ground", "upper": "Upper"})}
+<div>
+  <h2>Assumptions in this draft</h2>
+  <ul>
+    <li>Intaglio and relief printing with one etching press (30&quot; × 60&quot; bed), so the
+    layout reserves a 12' × 7' clear zone for bed travel and walking around it.</li>
+    <li>Ferric chloride or similar etching in a ducted fume hood. No solvent-heavy screen washout booth yet.</li>
+    <li>One-bedroom ADU, about 750 sf, with a vaulted ceiling under the roof.</li>
+    <li>Flat site, with the street to the south. Wood frame on a slab-on-grade.</li>
+    <li>Footprint held at 36' &times; 24' to the outside of the sheathing, so the 9&quot; walls
+    take their thickness from the rooms.</li>
+    <li>Dimensions are in feet; the model origin is the building's southwest corner.</li>
+  </ul>
+</div>
+{walls.assembly_html()}
+<div class="wide q">
+  <h2>Questions for you</h2>
+  <ol>
+    <li><b>Printmaking processes.</b> Which do you do (etching, relief, lithography, screenprint,
+    letterpress)? Each changes the press count, the wet room, and ventilation.</li>
+    <li><b>Press.</b> Do you own a press already? Its make, bed size and weight set the clear zone
+    and the slab design.</li>
+    <li><b>Site.</b> Lot size, which way the street and north are, setbacks, and the local ADU rules
+    on size and height. Many cities cap a two-storey ADU around 25 ft; this draft's ridge is
+    {s['ridge_height']:.0f} ft.</li>
+    <li><b>Who lives upstairs?</b> You, a tenant, or family? That decides whether the stair
+    should also open into the studio (drawn now) or stay fully separate.</li>
+    <li><b>Arrangement.</b> Stacked like this, or side by side on one level (studio and ADU
+    sharing a wall), which is easier for accessibility and heavy equipment?</li>
+    <li><b>Teaching or open studio.</b> Will other people use the studio? That brings
+    accessibility, a larger WC and occupancy rules into play.</li>
+  </ol>
+</div>
+"""
