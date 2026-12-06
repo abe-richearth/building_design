@@ -346,6 +346,7 @@ def shed():
     return E
 
 
+T_AND_G_FACE = 5.125 / 12   # exposed face of a 2x6 tongue-and-groove board
 SKIN = 0.02   # thickness of a paint "skin" laid on a finished surface (about 1/4")
 
 
@@ -406,16 +407,25 @@ def finishes(sides):
     E += skin("Wet room east wall paint (wet room side)", "y", wy + iw, _N, _SP, -1, u, hc)
     E += skin("Wet room east wall paint (stair side)", "y", wy, _N, STAIR_X0, +1, u, hc)
 
-    # ceiling: the underside of the roof planes and of the dormer roof
-    def ceiling(nm, x0, x1, z_at, y0, y1):
-        poly = [(x0, y0, z_at(x0)), (x1, y0, z_at(x1)), (x1, y0, z_at(x1) - SKIN), (x0, y0, z_at(x0) - SKIN)]
-        E.append(prism(nm, white, poly, (0, y1 - y0, 0), level=None))
+    # ceiling: 2x6 tongue-and-groove decking, painted white, laid across the
+    # rafters (boards run north-south) on the underside of the roof planes and
+    # of the dormer roof. Each board is its own piece so the joints read.
+    def ceiling(nm, xr, xe, z_at, pitch, y0, y1):
+        """Boards from the ridge side xr out to xe, 5-1/8" face measured on the slope."""
+        step = T_AND_G_FACE / (1 + pitch ** 2) ** 0.5
+        sgn = 1 if xe > xr else -1
+        n = int(abs(xe - xr) / step + 0.999)
+        for k in range(n):
+            a = xr + sgn * k * step
+            b = xr + sgn * min((k + 1) * step, abs(xe - xr))
+            poly = [(a, y0, z_at(a)), (b, y0, z_at(b)), (b, y0, z_at(b) - SKIN), (a, y0, z_at(a) - SKIN)]
+            E.append(prism(f"{nm}, T&G board {k + 1}", white, poly, (0, y1 - y0, 0), level=None))
 
     under_main = lambda x: RIDGE - PITCH * abs(x - L / 2)   # noqa: E731
-    ceiling("Studio ceiling, west slope", _W, L / 2, under_main, _W, _N)
-    ceiling("Studio ceiling, east slope (south)", L / 2, _E, under_main, _W, DORMER_Y0 + T)
-    ceiling("Studio ceiling, east slope (north)", L / 2, _E, under_main, DORMER_Y1 - T, _N)
-    ceiling("Studio ceiling, dormer", L / 2, x_in, under_d, DORMER_Y0 + T, DORMER_Y1 - T)
+    ceiling("Studio ceiling, west slope", L / 2, _W, under_main, PITCH, _W, _N)
+    ceiling("Studio ceiling, east slope (south)", L / 2, _E, under_main, PITCH, _W, DORMER_Y0 + T)
+    ceiling("Studio ceiling, east slope (north)", L / 2, _E, under_main, PITCH, DORMER_Y1 - T, _N)
+    ceiling("Studio ceiling, dormer", L / 2, x_in, under_d, DORMER_PITCH, DORMER_Y0 + T, DORMER_Y1 - T)
     return E
 
 
@@ -426,7 +436,7 @@ RAFTER_DEPTH = 9.25 / 12             # 4x10, all exposed
 RAFTER_W = 3.5 / 12                  # 4x lumber
 RAFTER_SPACING = 4.0                 # 48" o.c.
 RAFTER_Y = tuple(15.0 + k * RAFTER_SPACING for k in range(-3, 4))   # 3' to 27', symmetric
-COLLAR_Y = tuple(y for y in RAFTER_Y if y < 7.5 or y > 22.5)        # every rafter outside the dormer
+COLLAR_Y = RAFTER_Y                  # a tie on every rafter
 DORMER_RAFTER_Y = (12.625, 17.375)   # main-pitch rafters on the piers between the dormer windows
 DORMER_RAFTER_WIDTH = RAFTER_W
 RIDGE_BEAM = (3.5 / 12, 11.25 / 12)  # width, depth: a 3-1/2" x 11-1/4" glulam, left exposed
@@ -443,8 +453,8 @@ def exposed_framing():
     * along the dormer, a 4x10 at the main pitch on each pier between the
       dormer windows, and 4x10 dormer rafters at 2:12 from the ridge to the
       dormer face wall
-    * collar ties (a 2x8 each side of a rafter) at 9'-6" on every rafter
-      outside the dormer and on the two pier rafters"""
+    * collar ties (a 2x8 each side of a rafter) at 9'-6" on every rafter line:
+      rafter to rafter outside the dormer, rafter to dormer face wall inside it"""
     E = []
     L, T = LENGTH, walls.THICKNESS
     lay = "Exposed-Framing"
@@ -492,11 +502,15 @@ def exposed_framing():
     zb = FLOOR2 + COLLAR_Z
     zt = zb + COLLAR_DEPTH
     run = lambda z: (RIDGE - z) / PITCH     # noqa: E731  half-width where z meets the rafters
-    ties = [(y, RAFTER_W) for y in COLLAR_Y] + [(y, DORMER_RAFTER_WIDTH) for y in DORMER_RAFTER_Y]
-    for i, (y, rafter_w) in enumerate(sorted(ties)):
-        for side, y0 in (("south", y - rafter_w / 2 - BOARD), ("north", y + rafter_w / 2)):
-            poly = [(L / 2 - run(zb), y0, zb), (L / 2 + run(zb), y0, zb),
-                    (L / 2 + run(zt), y0, zt), (L / 2 - run(zt), y0, zt)]
+    # every rafter on the west slope gets a tie. Outside the dormer it runs to
+    # the matching east rafter; under the dormer it runs to the dormer face wall,
+    # beside the dormer roof rafter on the same line.
+    for i, y in enumerate(COLLAR_Y):
+        in_dormer = DORMER_Y0 < y < DORMER_Y1
+        xb = x_in if in_dormer else L / 2 + run(zb)
+        xt = x_in if in_dormer else L / 2 + run(zt)
+        for side, y0 in (("south", y - RAFTER_W / 2 - BOARD), ("north", y + RAFTER_W / 2)):
+            poly = [(L / 2 - run(zb), y0, zb), (xb, y0, zb), (xt, y0, zt), (L / 2 - run(zt), y0, zt)]
             E.append(prism(f"Collar tie {i + 1}, {side} 2x8 (exposed)", lay, poly, (0, BOARD, 0)))
     return E
 
@@ -599,14 +613,14 @@ def brief():
     beam (or gets posts) along the dormer's 15'. At 2:12 it needs standing-seam metal or a
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
-    <li><b>Exposed roof framing.</b> The studio ceiling finish is on the underside of the roof
-    deck, so every rafter shows: 4x10 timbers at 48&quot; on centre on both slopes, a glulam ridge
-    beam the full length of the studio, 4x10 dormer rafters at 2:12, and a 4x10 at the main pitch
-    on each pier between the dormer windows. Pairs of 2x8 collar ties cross at {COLLAR_Z:g} ft on
-    every rafter outside the dormer and on the two pier rafters. At 48&quot; spacing the deck has to
-    span 4 ft, so it would be 2x6 tongue-and-groove decking (which could also be the finished
-    ceiling, left natural or painted white). With nothing between the rafters, the roof insulation
-    goes above the deck as rigid boards under the roofing, which an energy check should confirm.
+    <li><b>Exposed roof framing.</b> The ceiling is the roof deck itself: 2x6 tongue-and-groove
+    boards laid across the rafters and painted white, so every rafter shows: 4x10 timbers at
+    48&quot; on centre on both slopes, a glulam ridge beam the full length of the studio, 4x10 dormer
+    rafters at 2:12, and a 4x10 at the main pitch on each pier between the dormer windows. Pairs of
+    2x8 collar ties cross at {COLLAR_Z:g} ft on every rafter line: rafter to rafter outside the
+    dormer, and from the west rafter to the dormer face wall under it. The 2x6 decking spans the
+    4 ft between rafters. With nothing between the rafters, the roof insulation goes above the deck
+    as rigid boards under the roofing, which an energy check should confirm.
     Clear height under the ridge beam is {s['studio_peak']:.1f} ft.</li>
     <li><b>Low studio walls.</b> The studio walls are 6 ft, so the ceiling reaches 7 ft about 2 ft in
     from the east and west walls and 8 ft about 4 ft in. Low storage, flat files and drying racks
