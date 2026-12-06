@@ -9,6 +9,8 @@ LAYERS = {
     "Walls-Ext-Framing":   ((0.86, 0.72, 0.50), 1.0),
     "Walls-Ext-Drywall":   ((0.98, 0.98, 0.97), 1.0),
     "Walls-Interior":    ((0.97, 0.97, 0.95), 1.0),
+    "Finish-Studio-Walls":   ((0.82, 0.71, 0.55), 1.0),   # tan paint
+    "Finish-Studio-Ceiling": ((0.98, 0.98, 0.97), 1.0),   # white paint
     "Floors":            ((0.78, 0.66, 0.50), 1.0),
     "Roof":              ((0.33, 0.35, 0.38), 1.0),
     "Glazing":           ((0.55, 0.75, 0.88), 0.35),

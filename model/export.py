@@ -112,7 +112,8 @@ def viewer_data(elements, layers, rooms, levels, label_at, summary):
                           "area": round(room_area(rect, sub)),
                           "x": cx, "y": cy, "z": levels[level]["floor"]})
     return {
-        "layers": {k: {"color": _hex(c), "opacity": a} for k, (c, a) in layers.items()},
+        "layers": {k: {"color": _hex(c), "opacity": a} for k, (c, a) in layers.items()
+                   if any(e.layer == k for e in elements)},
         "objects": objs,
         "rooms": room_list,
         "summary": summary,

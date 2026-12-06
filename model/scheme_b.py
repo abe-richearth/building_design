@@ -141,6 +141,7 @@ def build():
         walls.Gable("North gable", "x", D, -1, L, PLATE, RIDGE, windows=[north_light]),
     ])
     E += dormer()
+    E += finishes(sides)
 
     # --- upper floor (stair opening cut out) ---------------------------------------
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
@@ -186,7 +187,7 @@ def build():
                    (0, iw, 0), level=up))
     E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, hc,
               [O(23.5, 26.5, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
-    E.append(prism("Wet room ceiling (keeps fumes in)", "Walls-Interior",
+    E.append(prism("Wet room ceiling (keeps fumes in)", "Finish-Studio-Ceiling",
                    [(wx + iw, wy + iw, hc), (x_meet, wy + iw, hc), (_E, wy + iw, z_roof),
                     (_E, wy + iw, z_roof - 0.1), (x_meet, wy + iw, hc - 0.1),
                     (wx + iw, wy + iw, hc - 0.1)], (0, _N - wy - iw, 0)))
@@ -289,6 +290,81 @@ def dormer():
             (xe, DORMER_Y0 - DORMER_OVERHANG, under(xe) + t), (L / 2, DORMER_Y0 - DORMER_OVERHANG, RIDGE + t)]
     E.append(prism("Dormer roof (standing-seam metal, 2:12)", "Roof", poly,
                    (0, DORMER_W + 2 * DORMER_OVERHANG, 0)))
+    return E
+
+
+SKIN = 0.02   # thickness of a paint "skin" laid on a finished surface (about 1/4")
+
+
+def finishes(sides):
+    """Paint in the studio: a thin tan skin on every wall surface and a white
+    skin under the roof. They sit on their own layers so they can be turned
+    off, or recoloured in one place (common.LAYERS)."""
+    E = []
+    L, D, T, u = LENGTH, DEPTH, walls.THICKNESS, FLOOR2
+    tan, white, up = "Finish-Studio-Walls", "Finish-Studio-Ceiling", "upper"
+
+    def skin(name, axis, a0, a1, c, inward, z0, z1, openings=()):
+        c0, c1 = sorted((c, c + inward * SKIN))
+        ops = [o for o in openings if o.head > z0 and o.sill < z1]
+        return wall(name, tan, axis, a0, a1, c0, c1, z0, z1, ops, level=up, infill=False)
+
+    # exterior walls, studio storey
+    for sd in sides:
+        face = sd.face + sd.inward * T
+        a0, a1 = (_W, _E) if sd.axis == "x" else (_W + SKIN, _N - SKIN)
+        # under the eaves the ceiling meets the wall a little above the plate
+        top = PLATE if sd.axis == "x" else PLATE + PITCH * T
+        E += skin(f"{sd.name} studio paint", sd.axis, a0, a1, face, sd.inward, u, top, sd.openings)
+
+    # gable ends: the triangle above the plate, minus its windows / door top
+    for nm, y, inward, wins in (("South gable", 0, +1, [(9.5, 15.5, PLATE, u + 7)]),
+                                ("North gable", D, -1, [(8.5, 16.5, PLATE + 0.25, PLATE + 4.0)])):
+        g = walls.Gable(nm, "x", y, inward, L, PLATE, RIDGE, windows=wins)
+        c0 = min(y + inward * T, y + inward * (T + SKIN))
+        for i, poly in enumerate(g.pieces()):
+            E.append(prism(f"{nm} paint {i}", tan, [(a, c0, z) for a, z in poly], (0, SKIN, 0)))
+
+    # dormer: face wall and the inside of both cheeks
+    x_in = L - T
+    under_d = lambda x: RIDGE - DORMER_PITCH * (x - L / 2)   # noqa: E731
+    dormer_windows = [O(a, b, PLATE + 0.5, DORMER_TOP - 0.5)
+                      for a, b in [(8.5, 12.0), (13.25, 16.75), (18.0, 21.5)]]
+    E += skin("Dormer face wall paint", "y", DORMER_Y0 + T, DORMER_Y1 - T, x_in, -1,
+              PLATE, under_d(x_in), dormer_windows)
+    cheek_y = ((DORMER_Y0 + T, +1), (DORMER_Y1 - T, -1))
+    for y, inward in cheek_y:
+        ch = walls.Cheek("", y, inward, (L / 2, RIDGE), x_in, PITCH, DORMER_PITCH)
+        c0 = min(y, y + inward * SKIN)
+        E.append(prism(f"Dormer cheek paint ({'south' if inward > 0 else 'north'})", tan,
+                       [(x, c0, z) for x, z in ch.polygon()], (0, SKIN, 0), level=up))
+
+    # interior partitions in the studio, both faces
+    iw = INT_WALL
+    E += skin("Stair guard wall paint (studio side)", "y", _W, STAIR_Y1, _SP, -1, u, u + 3.5)
+    E += skin("Stair guard wall paint (stair side)", "y", _W, STAIR_Y1, STAIR_X0, +1, u, u + 3.5)
+    wx, wy = _WET
+    hc = u + 7.5
+    x_meet = L - (hc - PLATE) / PITCH
+    z_roof = PLATE + PITCH * (L - _E)
+    for nm, y in (("studio side", wy - SKIN), ("wet room side", wy + iw)):
+        E.append(prism(f"Wet room south wall paint ({nm})", tan,
+                       [(wx, y, u), (_E, y, u), (_E, y, z_roof), (x_meet, y, hc), (wx, y, hc)],
+                       (0, SKIN, 0), level=up))
+    door = [O(23.5, 26.5, u, u + 7)]
+    E += skin("Wet room west wall paint (studio side)", "y", wy + iw, _N, wx, -1, u, hc, door)
+    E += skin("Wet room west wall paint (wet room side)", "y", wy + iw, _N, wx + iw, +1, u, hc, door)
+
+    # ceiling: the underside of the roof planes and of the dormer roof
+    def ceiling(nm, x0, x1, z_at, y0, y1):
+        poly = [(x0, y0, z_at(x0)), (x1, y0, z_at(x1)), (x1, y0, z_at(x1) - SKIN), (x0, y0, z_at(x0) - SKIN)]
+        E.append(prism(nm, white, poly, (0, y1 - y0, 0), level=None))
+
+    under_main = lambda x: RIDGE - PITCH * abs(x - L / 2)   # noqa: E731
+    ceiling("Studio ceiling, west slope", _W, L / 2, under_main, _W, _N)
+    ceiling("Studio ceiling, east slope (south)", L / 2, _E, under_main, _W, DORMER_Y0 + T)
+    ceiling("Studio ceiling, east slope (north)", L / 2, _E, under_main, DORMER_Y1 - T, _N)
+    ceiling("Studio ceiling, dormer", L / 2, x_in, under_d, DORMER_Y0 + T, DORMER_Y1 - T)
     return E
 
 
