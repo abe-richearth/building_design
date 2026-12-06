@@ -142,7 +142,7 @@ def build():
     ])
     E += dormer()
     E += finishes(sides)
-    E += collar_ties()
+    E += exposed_framing()
 
     # --- upper floor (stair opening cut out) ---------------------------------------
     z0, z1 = FLOOR2 - FLOOR_THICK, FLOOR2
@@ -371,25 +371,48 @@ def finishes(sides):
 
 COLLAR_Z = 9.5                       # underside, above the studio floor
 COLLAR_DEPTH = 7.25 / 12             # 2x8
-COLLAR_WIDTH = 3.0 / 12              # a pair of 2x8s, one each side of the rafter
+BOARD = 1.5 / 12                     # one 2x
 COLLAR_Y = (2.75, 6.75, 23.25, 27.25)   # 4' o.c., in the bays either side of the dormer
+DORMER_RAFTER_Y = (12.625, 17.375)   # on the piers between the dormer windows
+DORMER_RAFTER_DEPTH = 9.25 / 12      # 2x10
+DORMER_RAFTER_WIDTH = 2 * BOARD      # doubled
 
 
-def collar_ties():
-    """Exposed collar ties across the studio: paired 2x8s bolted to opposing
-    rafters, 4' on centre. There are none along the dormer, where the east
-    rafters are replaced by the dormer's own and the ridge beam carries both."""
+def exposed_framing():
+    """Exposed rafters and collar ties in the studio.
+
+    Along the dormer, a doubled 2x10 rafter at the main 6:12 pitch runs from
+    the ridge to the east wall plate on each pier between the dormer windows,
+    so the roof keeps ordinary rafter pairs there. Collar ties (a 2x8 on each
+    side of a rafter) tie every exposed pair together at 9'-6", 4' to 5'-11"
+    apart along the whole studio."""
     E = []
-    L = LENGTH
+    L, T = LENGTH, walls.THICKNESS
+    lay = "Exposed-Framing"
+
+    # dormer rafters: top edge on the main roof line, plumb cut at the ridge,
+    # bird's mouth seat on the east wall plate
+    dv = DORMER_RAFTER_DEPTH * (1 + PITCH ** 2) ** 0.5     # vertical depth of a sloped 2x10
+    top = lambda x: RIDGE - PITCH * (x - L / 2)             # noqa: E731
+    xe = L - T + 0.25                                       # bears on the inner stud row's plate
+    x_seat = L / 2 + (RIDGE - dv - PLATE) / PITCH
+    for i, y in enumerate(DORMER_RAFTER_Y):
+        y0 = y - DORMER_RAFTER_WIDTH / 2
+        poly = [(L / 2, y0, RIDGE), (xe, y0, top(xe)), (xe, y0, PLATE),
+                (x_seat, y0, PLATE), (L / 2, y0, RIDGE - dv)]
+        E.append(prism(f"Dormer rafter {i + 1} (doubled 2x10, exposed)", lay, poly,
+                       (0, DORMER_RAFTER_WIDTH, 0)))
+
+    # collar ties: a 2x8 each side of the rafter, ends cut to the rafter line
     zb = FLOOR2 + COLLAR_Z
     zt = zb + COLLAR_DEPTH
     run = lambda z: (RIDGE - z) / PITCH     # noqa: E731  half-width where z meets the rafters
-    for i, y in enumerate(COLLAR_Y):
-        y0 = y - COLLAR_WIDTH / 2
-        poly = [(L / 2 - run(zb), y0, zb), (L / 2 + run(zb), y0, zb),
-                (L / 2 + run(zt), y0, zt), (L / 2 - run(zt), y0, zt)]
-        E.append(prism(f"Collar tie {i + 1} (paired 2x8, exposed)", "Collar-Ties", poly,
-                       (0, COLLAR_WIDTH, 0)))
+    ties = [(y, 2 * BOARD) for y in COLLAR_Y] + [(y, DORMER_RAFTER_WIDTH) for y in DORMER_RAFTER_Y]
+    for i, (y, rafter_w) in enumerate(sorted(ties)):
+        for side, y0 in (("south", y - rafter_w / 2 - BOARD), ("north", y + rafter_w / 2)):
+            poly = [(L / 2 - run(zb), y0, zb), (L / 2 + run(zb), y0, zb),
+                    (L / 2 + run(zt), y0, zt), (L / 2 - run(zt), y0, zt)]
+            E.append(prism(f"Collar tie {i + 1}, {side} 2x8 (exposed)", lay, poly, (0, BOARD, 0)))
     return E
 
 
@@ -479,9 +502,13 @@ def brief():
     beam (or gets posts) along the dormer's 15'. At 2:12 it needs standing-seam metal or a
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
-    <li><b>Collar ties.</b> Exposed pairs of 2x8s cross the studio {COLLAR_Z:g} ft above the floor,
-    4 ft apart, in the bays north and south of the dormer. Along the dormer there are no east rafters
-    to tie to, so the ridge there is a beam that carries both roofs.</li>
+    <li><b>Exposed rafters and collar ties.</b> Along the dormer, a doubled 2x10 rafter at the
+    main roof pitch runs from the ridge down to the east wall on each pier between the dormer
+    windows, so the roof keeps ordinary rafter pairs: each bears on the east wall plate and is
+    tied to its west partner. Pairs of 2x8 collar ties cross the studio {COLLAR_Z:g} ft above the
+    floor at all six exposed rafter pairs, 4 to 6 ft apart. The ridge still has to carry the top of
+    the dormer roof between those rafters, so it is a modest beam rather than a board; an engineer
+    should size it with the dormer rafters.</li>
     <li><b>Low studio walls.</b> The studio walls are 6 ft, so the ceiling reaches 7 ft about 2 ft in
     from the east and west walls and 8 ft about 4 ft in. Low storage, flat files and drying racks
     fit along the walls; windows are kept below the 6 ft plate, and the loading doors run up into
