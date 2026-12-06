@@ -15,6 +15,7 @@ LAYERS = {
     "Floors":            ((0.78, 0.66, 0.50), 1.0),
     "Roof":              ((0.33, 0.35, 0.38), 1.0),
     "Exposed-Framing":   ((0.70, 0.52, 0.33), 1.0),   # rafters and collar ties left visible
+    "Scale-Figure":      ((0.80, 0.42, 0.32), 1.0),   # 5'-9" person for scale
     "Roof-Framing-Concealed": ((0.86, 0.72, 0.50), 1.0),   # dormer rafters, hidden above the ceiling
     "Glazing":           ((0.55, 0.75, 0.88), 0.35),
     "Doors":             ((0.55, 0.40, 0.28), 1.0),

@@ -13,6 +13,8 @@ stopping short of the studio door.
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
 building, top of ground-floor slab.
 """
+import math
+
 import walls
 from common import LAYERS, room_area, rooms_html, viewer_settings  # noqa: F401
 from furniture import etching_press, steinway_s
@@ -45,7 +47,7 @@ RIDGE = PLATE + PITCH * LENGTH / 2
 DORMER_W = 16.0 + walls.THICKNESS        # north-south, outside of cheek to outside of cheek
 DORMER_Y0 = 7.0 - walls.THICKNESS / 2    # south face
 DORMER_Y1 = DORMER_Y0 + DORMER_W
-DORMER_SETBACK = 3.0                     # face wall: outside plane this far in from the east wall
+DORMER_SETBACK = 2.0                     # face wall: outside plane this far in from the east wall
 DORMER_FACE = LENGTH - DORMER_SETBACK    # x of the face wall's outside plane
 DORMER_FACE_IN = DORMER_FACE - walls.THICKNESS   # and of its inside face
 DORMER_EAVE = 1.0                        # dormer roof overhang past the face wall
@@ -267,6 +269,7 @@ def build():
     # --- studio equipment ----------------------------------------------------------------
     s = "Studio-Equipment"
     E += etching_press(px=7.5, py=19.7, z=u)   # sits over the bedroom / bath wall line
+    E += person(12.0, 19.7, u)                 # 5'-9" figure at the end of the press bed, for scale
     E.append(box("Inking table (glass slab top)", s, 4.0, _N - 2.75, u, 10.0, _N - 0.1, u + 3,
                  level=up))
     E.append(box("Glass inking slab", "Glazing", 4.5, _N - 2.5, u + 3, 9.5, _N - 0.35, u + 3.08,
@@ -295,6 +298,28 @@ def build():
 
 
 DORMER_WINDOWS = [(8.0, 10.5), (11.75, 14.25), (15.75, 18.25), (19.5, 22.0)]   # between the rafter lines
+
+
+def person(cx, cy, z, height=5.75, layer="Scale-Figure"):
+    """A simple standing figure, facing west, for scale."""
+    k = height / 5.75
+    E = []
+    for side, sgn in (("left", -1), ("right", 1)):
+        yl = cy + sgn * 0.3 * k
+        E.append(box(f"Figure {side} leg", layer, cx - 0.25 * k, yl - 0.22 * k, z,
+                     cx + 0.25 * k, yl + 0.22 * k, z + 2.75 * k))
+        ya = cy + sgn * 0.88 * k
+        E.append(box(f"Figure {side} arm", layer, cx - 0.17 * k, ya - 0.15 * k, z + 2.55 * k,
+                     cx + 0.17 * k, ya + 0.15 * k, z + 4.5 * k))
+    E.append(box("Figure torso", layer, cx - 0.38 * k, cy - 0.7 * k, z + 2.75 * k,
+                 cx + 0.38 * k, cy + 0.7 * k, z + 4.6 * k))
+    E.append(box("Figure neck", layer, cx - 0.17 * k, cy - 0.17 * k, z + 4.6 * k,
+                 cx + 0.17 * k, cy + 0.17 * k, z + 4.85 * k))
+    r = 0.36 * k
+    head = [(cx + r * math.cos(a * math.pi / 4), cy + r * math.sin(a * math.pi / 4), z + 4.85 * k)
+            for a in range(8)]
+    E.append(prism("Figure head", layer, head, (0, 0, 0.9 * k)))
+    return E
 
 
 def dormer_window_band():
