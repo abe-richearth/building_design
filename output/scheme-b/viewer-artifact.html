@@ -65,6 +65,10 @@ aside h2 { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: up
 .btn:hover { border-color: var(--prussian); }
 .btn.on { background: var(--prussian-soft); border-color: var(--prussian); color: var(--prussian); }
 .btn.span2 { grid-column: 1 / -1; }
+.rng { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-top: 10px; font-size: 12.5px; }
+.rng input { grid-column: 1 / -1; }
+.rng output { font: 12px var(--mono); color: var(--prussian); }
+.rng input:disabled { opacity: .4; }
 .cut { display: grid; gap: 6px; }
 .cut output { font: 12px var(--mono); color: var(--prussian); }
 input[type="range"] { width: 100%; accent-color: var(--prussian); }
@@ -145,6 +149,10 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
             <button class="btn" data-cam="in">Inside studio</button>
             <button class="btn span2" id="lookbtn" aria-pressed="false">Look around (walk mode)</button>
           </div>
+          <label class="rng"><span>Orbit point distance</span><output id="tdistv"></output>
+            <input type="range" id="tdist" min="1" max="80" step="0.5"></label>
+          <label class="rng"><span>Field of view (wide angle)</span><output id="fovv"></output>
+            <input type="range" id="fov" min="30" max="100" step="1" value="65"></label>
         </div>
         <div>
           <h2>Layers</h2>
@@ -338,7 +346,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 2000);
+const BASE_FOV = 38;                       // the preset cameras were framed for this lens
+let fov = 65;
+try { fov = +localStorage.getItem('psadu-fov') || fov; } catch (e) {}
+const camera = new THREE.PerspectiveCamera(fov, 1, 0.3, 2000);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
@@ -408,10 +419,16 @@ const CAMS = DATA.view.cams;
 function setCam(k) {
   if (lookMode) setLook(false);
   const c = CAMS[k];
-  camera.position.set(...c.pos); controls.target.set(...c.tgt); controls.update();
+  controls.target.set(...c.tgt);
+  const pos = new THREE.Vector3(...c.pos);
+  if (k !== 'in') {   // pull exterior views in so a wider lens frames the building the same
+    // only part of the way, so the wider lens shows more around the building without distorting it
+    const f = Math.sqrt(Math.tan(BASE_FOV * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360));
+    pos.sub(controls.target).multiplyScalar(f).add(controls.target);
+  }
+  camera.position.copy(pos); controls.update();
   document.querySelectorAll('#cams .btn[data-cam]').forEach(b => b.classList.toggle('on', b.dataset.cam === k));
   if (k === 'in') setCut(DATA.view.inCut);
-  if (typeof flashMarker === 'function') flashMarker();
 }
 
 // ---------- section cut ----------
@@ -477,24 +494,6 @@ renderer.domElement.addEventListener('pointerup', e => {
   pickEl.textContent = hit ? `${hit.object.name}  ·  ${hit.object.userData.layer}` : 'Nothing there. Click a wall, fixture or piece of equipment.';
 });
 
-// ---------- target marker ----------
-// An orange dot with three short axes, drawn on top of everything, at the point the camera
-// orbits around. It shows while you orbit, pan or zoom, and for a moment after.
-const marker = new THREE.Group();
-const markMat = new THREE.MeshBasicMaterial({ color: 0xe0702a, depthTest: false, transparent: true, opacity: 0.95 });
-marker.add(new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), markMat));
-const axes = new THREE.BufferGeometry().setFromPoints([
-  new THREE.Vector3(-3, 0, 0), new THREE.Vector3(3, 0, 0), new THREE.Vector3(0, -3, 0),
-  new THREE.Vector3(0, 3, 0), new THREE.Vector3(0, 0, -3), new THREE.Vector3(0, 0, 3)]);
-marker.add(new THREE.LineSegments(axes, new THREE.LineBasicMaterial({ color: 0xe0702a, depthTest: false, transparent: true })));
-marker.traverse(o => { o.renderOrder = 999; o.raycast = () => {}; });
-marker.visible = false;
-scene.add(marker);
-let interacting = false, markerUntil = 0;
-const flashMarker = (ms = 1500) => { markerUntil = performance.now() + ms; };
-controls.addEventListener('start', () => { interacting = true; });
-controls.addEventListener('end', () => { interacting = false; flashMarker(); });
-
 // ---------- double-click: set the target (orbit) or face the point (walk) ----------
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let tween = null;
@@ -510,7 +509,6 @@ renderer.domElement.addEventListener('dblclick', e => {
   const hit = hitAt(e);
   if (!hit) return;
   aimAt(hit.point);
-  flashMarker(1800);
   pickEl.textContent = lookMode ? `Facing ${hit.object.name}` : `Orbiting around ${hit.object.name}  ·  double-click elsewhere to move the target`;
 });
 
@@ -520,7 +518,7 @@ renderer.domElement.addEventListener('dblclick', e => {
 const LOOK_R = 0.05, hintEl = document.getElementById('hint'), lookBtn = document.getElementById('lookbtn');
 let lookMode = false;
 const keys = new Set();
-const HINT_ORBIT = 'drag to orbit · right-drag or shift-drag to pan · scroll to zoom · double-click to set the target';
+const HINT_ORBIT = 'drag to orbit · right-drag or shift-drag to pan · scroll to zoom · double-click a surface to orbit around it';
 const HINT_LOOK = 'drag to look around · W A S D or arrows to walk · Q / E down / up · scroll to step · double-click to face a point';
 function viewDir() { return controls.target.clone().sub(camera.position).normalize(); }
 function setLook(on) {
@@ -541,8 +539,8 @@ function setLook(on) {
     const d = hit ? Math.min(hit.distance, 60) : 15;
     controls.target.copy(camera.position).add(dir.multiplyScalar(d));
     Object.assign(controls, { enableZoom: true, enablePan: true, minPolarAngle: 0, maxPolarAngle: Math.PI * 0.495, rotateSpeed: 1 });
-    flashMarker();
   }
+  tdist.disabled = on;
   controls.update();
 }
 lookBtn.addEventListener('click', () => setLook(!lookMode));
@@ -579,6 +577,29 @@ function stepWalk(now) {
 }
 window.addEventListener('keydown', e => { if (e.key === 'Shift') keys.add(e.code); });
 
+// ---------- orbit point distance & field of view ----------
+const tdist = document.getElementById('tdist'), tdistv = document.getElementById('tdistv');
+const fovr = document.getElementById('fov'), fovv = document.getElementById('fovv');
+tdist.addEventListener('input', () => {
+  tween = null;
+  const dir = viewDir();
+  controls.target.copy(camera.position).add(dir.multiplyScalar(+tdist.value));
+  controls.update();
+});
+function setFov(v) {
+  camera.fov = v; camera.updateProjectionMatrix();
+  fovr.value = v; fovv.textContent = `${Math.round(v)}°`;
+  try { localStorage.setItem('psadu-fov', v); } catch (e) {}
+}
+fovr.addEventListener('input', () => setFov(+fovr.value));
+setFov(fov);
+function showDist() {
+  if (document.activeElement === tdist) return;
+  const d = camera.position.distanceTo(controls.target);
+  tdistv.textContent = lookMode ? 'walk mode' : `${d.toFixed(1)} ft`;
+  if (!lookMode) tdist.value = Math.min(80, d);
+}
+
 // ---------- loop ----------
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
@@ -599,9 +620,7 @@ setCam('sw'); setCut(31); hintEl.textContent = HINT_ORBIT;
   }
   stepWalk(now);
   controls.update();
-  marker.position.copy(controls.target);
-  marker.scale.setScalar(Math.max(0.05, camera.position.distanceTo(controls.target) * 0.012));
-  marker.visible = !lookMode && (interacting || now < markerUntil || !!tween);
+  showDist();
   renderer.render(scene, camera); updateLabels();
 })();
 
