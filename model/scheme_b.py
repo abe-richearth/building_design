@@ -22,9 +22,11 @@ DEPTH = 30.0             # north-south (the ridge runs this way)
 EXT_WALL = walls.THICKNESS
 INT_WALL = 0.375
 
-FLOOR2 = 10.5            # ADU floor-to-floor: 9'-2" ceiling under a deep studio floor
+ADU_WALL = 8.0           # ADU walls: slab to underside of the studio floor
+STUDIO_WALL = 6.0        # studio walls: floor to plate, vaulted above
 FLOOR_THICK = 16 / 12    # deeper floor framing to carry the press
-PLATE = FLOOR2 + 8.0     # studio walls 8' to the plate, vaulted above
+FLOOR2 = ADU_WALL + FLOOR_THICK
+PLATE = FLOOR2 + STUDIO_WALL
 PITCH = 6 / 12
 EAVE = 1.5               # east & west overhangs
 RAKE = 1.0               # north & south overhangs
@@ -41,7 +43,7 @@ DORMER_OVERHANG = 0.5                    # past each cheek
 DORMER_TOP = RIDGE - DORMER_PITCH * LENGTH / 2   # underside of dormer roof at the east wall face
 
 STAIR_X0 = LENGTH - EXT_WALL - 3.625   # studio stair runs up the east wall
-RISERS = 18
+RISERS = 16
 RISE = FLOOR2 / RISERS                 # 7"
 TREAD = 10 / 12
 STAIR_Y0 = 4.0
@@ -100,29 +102,29 @@ def build():
         O(2, 8, 2, 7.5, name="Living south window 1"),
         O(10, 17, 2, 7.5, name="Living south window 2"),
         O(21, 24, 0, 7, "door", "+b", name="Studio entry door"),
-        O(3, 7, u + 3, u + 7, name="Studio south window"),
-        O(9.5, 15.5, u, u + 7, "door", "+d", name="Studio loading doors (pair, 6')"),
-        O(21.5, 23.5, u + 3, u + 7, name="Stair window"),
+        O(3, 7, u + 2.5, u + 5.25, name="Studio south window"),
+        O(9.5, 15.5, u, PLATE, "door", "+d", name="Studio loading doors (pair, 6')"),
+        O(21.5, 23.5, u + 2.5, u + 5.25, name="Stair window"),
     ]
     north = [
         O(3, 8, 2.5, 7, name="Bedroom north window"),
         O(15, 18, 5, 7, name="Bath window"),
-        O(2.5, 7, u + 3, u + 7.5, name="Studio north window 1"),
-        O(8.5, 13.5, u + 3, u + 7.5, name="Studio north window 2"),
-        O(17, 21, u + 4.25, u + 7, name="Wet room window"),
+        O(2.5, 7, u + 2.5, u + 5.25, name="Studio north window 1"),
+        O(8.5, 13.5, u + 2.5, u + 5.25, name="Studio north window 2"),
+        O(17, 21, u + 3.5, u + 5.25, name="Wet room window"),
     ]
     west = [
         O(3, 9, 2, 7.5, name="Living west window"),
         O(10, 13, 0, 7, "door", "+a", name="ADU entry door"),
         O(15, 18.5, 3, 7, name="Dining west window"),
         O(22, 26, 2.5, 7, name="Bedroom west window"),
-        O(3, 7, u + 4.25, u + 7, name="Studio west window 1"),
-        O(9, 13, u + 4.25, u + 7, name="Studio west window 2"),
+        O(3, 7, u + 3.75, u + 5.25, name="Studio west window 1"),
+        O(9, 13, u + 3.75, u + 5.25, name="Studio west window 2"),
     ]
     east = [
         O(9, 12, 4, 7, name="Stair hall window"),
         O(24, 27, 0, 7, "door", "-a", name="Mech room door"),
-        O(9, 13, u + 3, u + 7, name="Stair upper window"),
+        O(9, 13, u + 2.5, u + 5.25, name="Stair upper window"),
     ]
     sides = [
         walls.Side("South wall", "x", 0, +1, L, south),
@@ -131,9 +133,11 @@ def build():
         walls.Side("East wall", "y", L, -1, D, east),
     ]
     storeys = [(0, FLOOR2 - FLOOR_THICK), (FLOOR2, PLATE)]
-    north_light = (8.5, 16.5, PLATE + 0.5, PLATE + 3.75)   # glass high in the north gable
+    north_light = (8.5, 16.5, PLATE + 0.25, PLATE + 4.0)   # glass high in the north gable
+    # the 6' studio wall is lower than the loading doors, so they run up into the gable
+    loading_top = (9.5, 15.5, PLATE, u + 7, "door")
     E += walls.build_walls(sides, 0, PLATE, storeys, gables=[
-        walls.Gable("South gable", "x", 0, +1, L, PLATE, RIDGE),
+        walls.Gable("South gable", "x", 0, +1, L, PLATE, RIDGE, windows=[loading_top]),
         walls.Gable("North gable", "x", D, -1, L, PLATE, RIDGE, windows=[north_light]),
     ])
     E += dormer()
@@ -173,12 +177,19 @@ def build():
     E += wall("Stair guard wall (42\")", "Walls-Interior", "y", _W, STAIR_Y1, _SP, STAIR_X0,
               u, u + 3.5, level=up)
     wx, wy = _WET
-    E += wall("Wet room south wall", "Walls-Interior", "x", wx, _E, wy, wy + iw, u, u + 8,
-              level=up)
-    E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, u + 8,
+    # wet room ceiling is flat at 7'-6" until it meets the roof slope, then follows it
+    hc = u + 7.5
+    x_meet = L - (hc - PLATE) / PITCH
+    z_roof = PLATE + PITCH * (L - _E)
+    E.append(prism("Wet room south wall", "Walls-Interior",
+                   [(wx, wy, u), (_E, wy, u), (_E, wy, z_roof), (x_meet, wy, hc), (wx, wy, hc)],
+                   (0, iw, 0), level=up))
+    E += wall("Wet room west wall", "Walls-Interior", "y", wy + iw, _N, wx, wx + iw, u, hc,
               [O(23.5, 26.5, u, u + 7, "door", "+a", name="Wet room door (3')")], up)
-    E.append(box("Wet room ceiling (keeps fumes in)", "Walls-Interior", wx + iw, wy + iw, u + 8,
-                 _E, _N, u + 8.1))
+    E.append(prism("Wet room ceiling (keeps fumes in)", "Walls-Interior",
+                   [(wx + iw, wy + iw, hc), (x_meet, wy + iw, hc), (_E, wy + iw, z_roof),
+                    (_E, wy + iw, z_roof - 0.1), (x_meet, wy + iw, hc - 0.1),
+                    (wx + iw, wy + iw, hc - 0.1)], (0, _N - wy - iw, 0)))
 
     # --- stair (studio only, from its own door on the south) ---------------------------
     sx0, sx1 = STAIR_X0, _E
@@ -226,9 +237,9 @@ def build():
     E.append(box("Deep sink (5' stainless)", s, 16.5, _N - 2.1, u, 21.5, _N - 0.1, u + 3,
                  level=up))
     E.append(box("Fume hood base", s, _E - 2.1, 24.0, u, _E - 0.1, 27.0, u + 3, level=up))
-    E.append(box("Fume hood (ducted)", s, _E - 2.1, 24.0, u + 3, _E - 0.1, 27.0, u + 7,
+    E.append(box("Fume hood (ducted)", s, _E - 2.1, 24.0, u + 3, _E - 0.1, 27.0, u + 6.25,
                  level=up))
-    E.append(box("Fume hood exhaust duct", s, _E - 1.45, 25.15, u + 7, _E - 0.75, 25.85, PLATE + 0.8))
+    E.append(box("Fume hood exhaust duct", s, _E - 1.45, 25.15, u + 6.25, _E - 0.75, 25.85, PLATE + 3.0))
     E.append(box("Hoist beam (1/2-ton trolley, for the press)", s,
                  L / 2 - 0.25, -4.0, RIDGE - 1.45, L / 2 + 0.25, 3.0, RIDGE - 0.85))
     E.append(box("Loading door guard rail (removable)", "Doors", 9.5, -0.35, u + 3.0, 15.5, -0.2,
@@ -307,7 +318,7 @@ TITLE = "Studio Loft + ADU"
 SUBTITLE = "Scheme B · ADU below, studio above · 30' × 25' · ridge north-south · east shed dormer"
 FLOOR_NAMES = {"ground": "Ground", "upper": "Upper"}
 VIEW = viewer_settings(LENGTH, DEPTH,
-                       presets=[["Whole building", 31], ["Studio floor", FLOOR2 + 7.5],
+                       presets=[["Whole building", 31], ["Studio floor", FLOOR2 + 5.75],
                                 ["ADU floor", 7.5]],
                        inside={"pos": [18.5, FLOOR2 + 5.5, -3.0], "tgt": [7.5, FLOOR2 + 5.0, -27]},
                        inside_label="Inside studio", inside_cut=31)
@@ -339,7 +350,7 @@ def brief():
     <tr><td>Gross area per floor</td><td class="n">{s['gross_per_floor']:,.0f} sf</td></tr>
     <tr><td>ADU (gross, excl. studio stair)</td><td class="n">{s['adu_gross']:,.0f} sf</td></tr>
     <tr><td>Studio (gross, incl. stair opening)</td><td class="n">{s['studio_gross']:,.0f} sf</td></tr>
-    <tr><td>ADU ceiling height</td><td class="n">{s['adu_ceiling']:.2f} ft</td></tr>
+    <tr><td>ADU wall / ceiling height</td><td class="n">{s['adu_ceiling']:g} ft</td></tr>
     <tr><td>Studio wall height / peak</td><td class="n">{s['studio_plate']:g} ft / about {s['studio_peak']:.0f} ft</td></tr>
     <tr><td>Roof pitch / ridge height</td><td class="n">{s['roof_pitch']} / {s['ridge_height']:.1f} ft</td></tr>
     <tr><td>East dormer: width / pitch</td><td class="n">{s['dormer_width']:g} ft / {s['dormer_pitch']}</td></tr>
@@ -367,8 +378,12 @@ def brief():
     beam (or gets posts) along the dormer's 15'. At 2:12 it needs standing-seam metal or a
     membrane, not shingles. East glass gives direct morning sun; shades or diffusing glass
     keep it off the work tables.</li>
-    <li><b>Height.</b> The ridge is {s['ridge_height']:.1f} ft, near the 25 ft cap many cities set
-    for ADUs. A 5:12 roof would bring it down about 1 ft.</li>
+    <li><b>Low studio walls.</b> The studio walls are 6 ft, so the ceiling reaches 7 ft about 2 ft in
+    from the east and west walls and 8 ft about 4 ft in. Low storage, flat files and drying racks
+    fit along the walls; windows are kept below the 6 ft plate, and the loading doors run up into
+    the south gable to stay 7 ft tall.</li>
+    <li><b>Height.</b> The ridge is {s['ridge_height']:.1f} ft, under the 25 ft cap many cities
+    set for ADUs.</li>
   </ul>
 </div>
 <div>

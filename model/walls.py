@@ -70,7 +70,8 @@ class Gable:
     `axis` is the direction the gable wall runs: "y" for an east/west gable
     (ridge east-west), "x" for a north/south gable (ridge north-south).
     `span` is the wall's length along that axis, and `windows` are
-    (start, end, sill, head) rectangles cut out of the triangle."""
+    (start, end, sill, head) rectangles cut out of the triangle, with an
+    optional fifth item "door" for a door that runs up from the wall below."""
 
     def __init__(self, name, axis, face, inward, span, plate, ridge, windows=()):
         self.name, self.axis, self.face, self.inward = name, axis, face, inward
@@ -84,7 +85,7 @@ class Gable:
     def pieces(self):
         """Triangle minus windows, as convex (a, z) polygons in vertical strips."""
         cuts = {0.0, self.span, self.span / 2}
-        for a, b, _, _ in self.windows:
+        for a, b, *_ in self.windows:
             cuts |= {a, b}
         cuts = sorted(cuts)
         polys = []
@@ -94,7 +95,7 @@ class Gable:
             if win is None:
                 polys.append([(a, self.plate), (b, self.plate), (b, tb), (a, ta)])
                 continue
-            _, _, sill, head = win
+            sill, head = win[2], win[3]
             assert head < min(ta, tb), f"{self.name}: window head above the roof line"
             if sill > self.plate:
                 polys.append([(a, self.plate), (b, self.plate), (b, sill), (a, sill)])
@@ -172,13 +173,14 @@ def build_walls(sides, z0, z1, storeys, gables=()):
                     pts, vec = [(a, c0, z) for a, z in poly], (0, t, 0)
                 out.append(prism(f"{g.name} {layer.split('-')[-1].lower()} {i}", layer, pts, vec))
         c_mid = g.face + g.inward * THICKNESS / 2
-        for i, (a, b, sill, head) in enumerate(g.windows):
+        for i, (a, b, sill, head, *kind) in enumerate(g.windows):
+            door = kind == ["door"]
+            nm, lyr, h = (f"{g.name} door top {i + 1}", "Doors", 0.075) if door else \
+                         (f"{g.name} window {i + 1}", "Glazing", 0.03)
             if g.axis == "y":
-                out.append(box(f"{g.name} window {i + 1}", "Glazing",
-                               c_mid - 0.03, a, sill, c_mid + 0.03, b, head))
+                out.append(box(nm, lyr, c_mid - h, a, sill, c_mid + h, b, head))
             else:
-                out.append(box(f"{g.name} window {i + 1}", "Glazing",
-                               a, c_mid - 0.03, sill, b, c_mid + 0.03, head))
+                out.append(box(nm, lyr, a, c_mid - h, sill, b, c_mid + h, head))
     return out
 
 
