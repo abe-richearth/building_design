@@ -6,8 +6,9 @@ south gable has loading doors and a hoist beam for getting the press upstairs.
 A 15' shed dormer on the east roof starts at the ridge and lifts the east side
 of the studio, with a band of clerestory windows over the stair and work tables.
 The studio is reached from the north: its own door opens onto a stair that rises
-south along the east wall. A 13' x 15' storage shed with 7' walls sits centred
-on the north wall, under a 6:12 gable roof like the studio's.
+south along the east wall. A 19' x 12' storage shed with 7' walls runs along the
+north wall from 6' in to the east corner, under a 6:12 gable roof like the
+studio's; the studio door opens into it, so it doubles as a covered entry.
 
 Units: feet. x = east, y = north, z = up. Origin = SW corner of the
 building, top of ground-floor slab.
@@ -54,9 +55,9 @@ STAIR_Y1 = STAIR_Y0 - (RISERS - 1) * TREAD   # top riser, at the studio landing
 HALL_WALL = STAIR_Y1 - INT_WALL         # stair hall / mech room wall (south face)
 
 # Storage shed against the north wall, west of the studio door
-SHED_W = 13.0
-SHED_X = (LENGTH / 2 - SHED_W / 2, LENGTH / 2 + SHED_W / 2)   # centred on the north wall
-SHED_DEPTH = 15.0                       # north-south
+SHED_X = (6.0, LENGTH)                  # from 6' in from the west corner to the east wall
+SHED_W = SHED_X[1] - SHED_X[0]
+SHED_DEPTH = 12.0                       # north-south
 SHED_CLEAR = 7.0                        # wall height (clear inside); more toward the ridge
 SHED_WALL = 0.5                         # 2x6 framing and siding, unheated
 SHED_PITCH = PITCH                      # 6:12, matching the studio roof; ridge runs north-south
@@ -110,9 +111,11 @@ def build():
 
     # --- site & slab ---------------------------------------------------------
     E.append(box("Ground", "Site", -24, -22, -0.55, L + 24, D + SHED_DEPTH + 18, -0.5))
-    E.append(box("Path to studio door", "Slab", 20.5, D, -0.5, 24.5, D + SHED_DEPTH + 6, -0.05))
-    E.append(box("Apron at shed doors", "Slab", SHED_X[0] + 2, D + SHED_DEPTH, -0.5,
-                 SHED_X[1] - 2, D + SHED_DEPTH + 5, -0.05))
+    shed_mid = (SHED_X[0] + SHED_X[1]) / 2
+    E.append(box("Apron at shed doors", "Slab", shed_mid - 5, D + SHED_DEPTH, -0.5,
+                 shed_mid + 5, D + SHED_DEPTH + 5, -0.05))
+    E.append(box("Path to studio entry", "Slab", 20.75, D + SHED_DEPTH, -0.5, 24.75,
+                 D + SHED_DEPTH + 8, -0.05))
     E.append(box("Path to ADU entry", "Slab", -10, 9.0, -0.5, 0, 14.0, -0.05))
     E.append(box("Ground floor slab", "Slab", 0, 0, -0.5, L, D, 0, level="ground"))
 
@@ -126,7 +129,7 @@ def build():
         O(21.5, 23.5, u + 2.5, u + 5.25, name="Stair window"),
     ]
     north = [
-        O(1.5, 5.5, 2.5, 7, name="Bedroom north window"),
+        O(1.25, 4.75, 2.5, 7, name="Bedroom north window"),
         O(21, 24, 0, 7, "door", "-b", name="Studio entry door"),
         O(2.5, 7, u + 2.5, u + 5.25, name="Studio north window 1"),
         O(8.5, 13.5, u + 2.5, u + 5.25, name="Studio north window 2"),
@@ -315,9 +318,10 @@ def dormer():
 
 
 def shed():
-    """Unheated storage shed centred on the north wall: 2x6 walls 7' clear,
-    a 6:12 gable roof with its ridge running north-south like the studio's,
-    and a pair of 4' doors in the north gable end."""
+    """Unheated storage shed on the north wall, running to the east corner:
+    2x6 walls 7' clear, a 6:12 gable roof with its ridge running north-south
+    like the studio's, a pair of 4' doors in the north gable end and a 3'
+    door lined up with the studio entry, which now opens into the shed."""
     E = []
     D = DEPTH
     x0, x1 = SHED_X
@@ -331,7 +335,8 @@ def shed():
     E.append(box("Shed west wall", "Walls-Shed", x0, D, 0, x0 + w, yn - w, SHED_CLEAR, level=g))
     E.append(box("Shed east wall", "Walls-Shed", x1 - w, D, 0, x1, yn - w, SHED_CLEAR, level=g))
     E += wall("Shed north wall", "Walls-Shed", "x", x0, x1, yn - w, yn, 0, SHED_CLEAR,
-              [O(x0 + 2.5, x1 - 2.5, 0, 6 + 8 / 12, "door", "+d", name="Shed doors (pair of 4', 6'-8\" tall)")],
+              [O(xm - 4, xm + 4, 0, 6 + 8 / 12, "door", "+d", name="Shed doors (pair of 4', 6'-8\" tall)"),
+               O(21.25, 24.25, 0, 6 + 8 / 12, "door", "-b", name="Shed door to studio entry (3')")],
               level=g)
     E.append(prism("Shed north gable", "Walls-Shed",
                    [(x0, yn - w, SHED_CLEAR), (x1, yn - w, SHED_CLEAR), (xm, yn - w, ridge)],
@@ -518,10 +523,12 @@ def brief():
   climbs south along the east wall to a landing at the south end of the studio; it never connects
   to the ADU. Wet work is in a closed room on the north side, directly over the ADU bath, so drains
   stack and the fume-hood duct runs straight up.</p>
-  <p>A {s['shed']} storage shed is centred on the north wall, with {s['shed_clear']:g} ft walls
-  and a 6:12 gable roof that matches the studio's, its ridge also running north-south. A pair of
-  4' doors opens in the north gable end. Its ridge stays below the sills of the studio's north
-  windows, so those are unaffected; the bath, whose only outside wall the shed now covers, gets an
+  <p>A {s['shed']} storage shed runs along the north wall from 6 ft in to the east corner, with
+  {s['shed_clear']:g} ft walls and a 6:12 gable roof that matches the studio's, its ridge also
+  running north-south. A pair of 4' doors opens in the north gable end, and a 3' door lines up with
+  the studio entry, so you pass through the shed to reach the stair: it works as a covered entry
+  and a place to unload. Keep a 3 ft lane clear between the two doors. The shed roof stays below
+  the studio's north window sills; the bath, whose only outside wall the shed covers, gets an
   exhaust fan instead of a window.</p>
 </div>
 <div>
