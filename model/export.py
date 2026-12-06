@@ -231,7 +231,8 @@ def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=Fal
             continue
         if e.layer == "Doors" and crosses:
             continue  # drawn as swings below
-        if e.layer.startswith("Walls") and not crosses and f - 0.1 <= lo[2] and hi[2] < c:
+        if (e.layer.startswith("Walls") and not crosses and f - 0.1 <= lo[2] and hi[2] < c
+                and e.meta.get("level") in (None, level)):
             below.append(rect(lo, hi, "below", e.name))   # low walls, e.g. a stair guard
             continue
         if e.layer.startswith("Walls") and crosses:
