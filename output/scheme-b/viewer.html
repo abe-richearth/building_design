@@ -66,6 +66,7 @@ aside h2 { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: up
 .btn { font: 500 12.5px var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); padding: 7px 8px; cursor: pointer; text-align: left; }
 .btn:hover { border-color: var(--prussian); }
 .btn.on { background: var(--prussian-soft); border-color: var(--prussian); color: var(--prussian); }
+.btn.span2 { grid-column: 1 / -1; }
 .cut { display: grid; gap: 6px; }
 .cut output { font: 12px var(--mono); color: var(--prussian); }
 input[type="range"] { width: 100%; accent-color: var(--prussian); }
@@ -120,7 +121,7 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
       <div class="stage" id="stage">
         <div class="labels" id="labels"></div>
         <div class="pick" id="pick">Click any element to see what it is.</div>
-        <div class="hint">drag to orbit · right-drag to pan · scroll to zoom</div>
+        <div class="hint" id="hint"></div>
       </div>
       <aside>
         <div>
@@ -144,6 +145,7 @@ td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
             <button class="btn" data-cam="ne">From northeast</button>
             <button class="btn" data-cam="top">Top down</button>
             <button class="btn" data-cam="in">Inside studio</button>
+            <button class="btn span2" id="lookbtn" aria-pressed="false">Look around (walk mode)</button>
           </div>
         </div>
         <div>
@@ -406,10 +408,12 @@ new MutationObserver(applyTheme).observe(document.documentElement, { attributes:
 // ---------- cameras ----------
 const CAMS = DATA.view.cams;
 function setCam(k) {
+  if (lookMode) setLook(false);
   const c = CAMS[k];
   camera.position.set(...c.pos); controls.target.set(...c.tgt); controls.update();
-  document.querySelectorAll('#cams .btn').forEach(b => b.classList.toggle('on', b.dataset.cam === k));
+  document.querySelectorAll('#cams .btn[data-cam]').forEach(b => b.classList.toggle('on', b.dataset.cam === k));
   if (k === 'in') setCut(DATA.view.inCut);
+  if (typeof flashMarker === 'function') flashMarker();
 }
 
 // ---------- section cut ----------
@@ -460,17 +464,122 @@ for (const [name, L] of Object.entries(DATA.layers)) {
 
 // ---------- picking ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pickEl = document.getElementById('pick');
+function hitAt(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(pickables.filter(m => groups[m.userData.layer].visible), false)
+    .find(h => h.point.y <= cutPlane.constant);
+}
 let down = null;
 renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(pickables.filter(m => groups[m.userData.layer].visible), false)
-    .find(h => h.point.y <= cutPlane.constant);
+  const hit = hitAt(e);
   pickEl.textContent = hit ? `${hit.object.name}  ·  ${hit.object.userData.layer}` : 'Nothing there. Click a wall, fixture or piece of equipment.';
 });
+
+// ---------- target marker ----------
+// An orange dot with three short axes, drawn on top of everything, at the point the camera
+// orbits around. It shows while you orbit, pan or zoom, and for a moment after.
+const marker = new THREE.Group();
+const markMat = new THREE.MeshBasicMaterial({ color: 0xe0702a, depthTest: false, transparent: true, opacity: 0.95 });
+marker.add(new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), markMat));
+const axes = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(-3, 0, 0), new THREE.Vector3(3, 0, 0), new THREE.Vector3(0, -3, 0),
+  new THREE.Vector3(0, 3, 0), new THREE.Vector3(0, 0, -3), new THREE.Vector3(0, 0, 3)]);
+marker.add(new THREE.LineSegments(axes, new THREE.LineBasicMaterial({ color: 0xe0702a, depthTest: false, transparent: true })));
+marker.traverse(o => { o.renderOrder = 999; o.raycast = () => {}; });
+marker.visible = false;
+scene.add(marker);
+let interacting = false, markerUntil = 0;
+const flashMarker = (ms = 1500) => { markerUntil = performance.now() + ms; };
+controls.addEventListener('start', () => { interacting = true; });
+controls.addEventListener('end', () => { interacting = false; flashMarker(); });
+
+// ---------- double-click: set the target (orbit) or face the point (walk) ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tween = null;
+function aimAt(p) {
+  if (lookMode) {   // keep standing still; turn to face the point
+    const dir = p.clone().sub(camera.position).normalize();
+    p = camera.position.clone().add(dir.multiplyScalar(LOOK_R));
+  }
+  if (reduceMotion) { controls.target.copy(p); return; }
+  tween = { from: controls.target.clone(), to: p.clone(), t0: performance.now(), ms: 350 };
+}
+renderer.domElement.addEventListener('dblclick', e => {
+  const hit = hitAt(e);
+  if (!hit) return;
+  aimAt(hit.point);
+  flashMarker(1800);
+  pickEl.textContent = lookMode ? `Facing ${hit.object.name}` : `Orbiting around ${hit.object.name}  ·  double-click elsewhere to move the target`;
+});
+
+// ---------- look around (walk mode) ----------
+// The camera stands still and turns: the orbit target sits just in front of it.
+// W A S D / arrow keys walk, Q / E go down / up, Shift walks faster, scroll steps.
+const LOOK_R = 0.05, hintEl = document.getElementById('hint'), lookBtn = document.getElementById('lookbtn');
+let lookMode = false;
+const keys = new Set();
+const HINT_ORBIT = 'drag to orbit · right-drag or shift-drag to pan · scroll to zoom · double-click to set the target';
+const HINT_LOOK = 'drag to look around · W A S D or arrows to walk · Q / E down / up · scroll to step · double-click to face a point';
+function viewDir() { return controls.target.clone().sub(camera.position).normalize(); }
+function setLook(on) {
+  lookMode = on;
+  lookBtn.classList.toggle('on', on); lookBtn.setAttribute('aria-pressed', on);
+  hintEl.textContent = on ? HINT_LOOK : HINT_ORBIT;
+  const dir = viewDir();
+  tween = null;
+  if (on) {
+    controls.target.copy(camera.position).add(dir.multiplyScalar(LOOK_R));
+    Object.assign(controls, { enableZoom: false, enablePan: false, minPolarAngle: 0.05, maxPolarAngle: Math.PI - 0.05, rotateSpeed: 0.5 });
+    document.querySelectorAll('#cams .btn[data-cam]').forEach(b => b.classList.remove('on'));
+  } else {
+    // drop the target on whatever is straight ahead, or 15 ft out
+    ray.set(camera.position, dir);
+    const hit = ray.intersectObjects(pickables.filter(m => groups[m.userData.layer].visible), false)
+      .find(h => h.point.y <= cutPlane.constant && h.distance > 1);
+    const d = hit ? Math.min(hit.distance, 60) : 15;
+    controls.target.copy(camera.position).add(dir.multiplyScalar(d));
+    Object.assign(controls, { enableZoom: true, enablePan: true, minPolarAngle: 0, maxPolarAngle: Math.PI * 0.495, rotateSpeed: 1 });
+    flashMarker();
+  }
+  controls.update();
+}
+lookBtn.addEventListener('click', () => setLook(!lookMode));
+function walk(fwd, side, up) {
+  const dir = viewDir(), flat = new THREE.Vector3(dir.x, 0, dir.z);
+  if (flat.lengthSq() < 1e-6) flat.set(0, 0, -1);
+  flat.normalize();
+  const right = new THREE.Vector3(-flat.z, 0, flat.x);
+  const move = flat.multiplyScalar(fwd).add(right.multiplyScalar(side)).add(new THREE.Vector3(0, up, 0));
+  camera.position.add(move); controls.target.add(move);
+}
+const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
+const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+window.addEventListener('keydown', e => {
+  if (!lookMode || typing(e) || !WALK_KEYS.has(e.code) || document.getElementById('tab-model').hidden) return;
+  keys.add(e.code); e.preventDefault();
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+renderer.domElement.addEventListener('wheel', e => {
+  if (!lookMode) return;
+  e.preventDefault();
+  walk(Math.max(-3, Math.min(3, -e.deltaY * 0.01)), 0, 0);
+}, { passive: false });
+let lastT = performance.now();
+function stepWalk(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (!lookMode || !keys.size) return;
+  const v = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 7) * dt;   // ft per second
+  const k = c => keys.has(c) ? 1 : 0;
+  walk(v * (k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown')),
+       v * (k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft')),
+       v * (k('KeyE') - k('KeyQ')));
+}
+window.addEventListener('keydown', e => { if (e.key === 'Shift') keys.add(e.code); });
 
 // ---------- loop ----------
 function resize() {
@@ -480,9 +589,23 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(stage);
-document.querySelectorAll('#cams .btn').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
-setCam('sw'); setCut(31);
-(function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); updateLabels(); })();
+document.querySelectorAll('#cams .btn[data-cam]').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
+setCam('sw'); setCut(31); hintEl.textContent = HINT_ORBIT;
+(function loop(now) {
+  requestAnimationFrame(loop);
+  now = now || performance.now();
+  if (tween) {
+    const t = Math.min(1, (now - tween.t0) / tween.ms), e = t * (2 - t);
+    controls.target.lerpVectors(tween.from, tween.to, e);
+    if (t >= 1) tween = null;
+  }
+  stepWalk(now);
+  controls.update();
+  marker.position.copy(controls.target);
+  marker.scale.setScalar(Math.max(0.05, camera.position.distanceTo(controls.target) * 0.012));
+  marker.visible = !lookMode && (interacting || now < markerUntil || !!tween);
+  renderer.render(scene, camera); updateLabels();
+})();
 
 try { const t = localStorage.getItem('psadu-tab'); if (t && document.getElementById(t)) showTab(t); } catch (e) {}
 </script>
