@@ -214,7 +214,13 @@ def framing(sd, storeys):
                     blk(f"{tag} bottom plate", cursor, o.a, c0, c1, zb, s0)
                     cursor = o.b
             blk(f"{tag} bottom plate", cursor, a_end, c0, c1, zb, s0)
-            blk(f"{tag} double top plate", a_start, a_end, c0, c1, s1, zt)
+            # top plates stop at an opening that runs up through them (e.g. a door
+            # landing partway up a stair, whose head is in the storey above)
+            cursor = a_start
+            for o in sorted((o for o in ops if o.head > s1), key=lambda o: o.a):
+                blk(f"{tag} double top plate", cursor, o.a, c0, c1, s1, zt)
+                cursor = o.b
+            blk(f"{tag} double top plate", cursor, a_end, c0, c1, s1, zt)
 
             # common studs at 24" o.c., plus an end stud
             positions = [a_start + i * SPACING for i in range(int((a_end - a_start) / SPACING) + 1)]
@@ -244,7 +250,12 @@ def framing(sd, storeys):
         # rim board at each floor line, in the bearing (outer) row
         for (zb, zt), (nb, _) in zip(storeys, storeys[1:]):
             if row == "outer" and nb > zt:
-                blk(f"{tag} rim board", a_start, a_end, c0, c1, zt, nb)
+                cursor = a_start
+                for o in sorted((o for o in sd.openings if o.sill < nb and o.head > zt),
+                                key=lambda o: o.a):
+                    blk(f"{tag} rim board", cursor, o.a, c0, c1, zt, nb)
+                    cursor = o.b
+                blk(f"{tag} rim board", cursor, a_end, c0, c1, zt, nb)
     return E
 
 

@@ -222,7 +222,9 @@ def plan_svg(elements, rooms, levels, label_at, level, length, depth, inline=Fal
                               f'y="{Y(hi[1]) + .75:.2f}">{e.name}</text>')
             continue
         if e.layer == "Stair":
-            if e.name.startswith("Tread") and (level == "upper" or hi[2] <= c + 0.7):
+            # upstairs, only treads inside the building (not a flight in an attached shed)
+            if e.name.startswith("Tread") and ((level == "upper" and lo[1] < depth)
+                                               or (level != "upper" and hi[2] <= c + 0.7)):
                 below.append(rect(lo, hi, "below"))
             continue
         if e.layer == "Glazing" and crosses:
