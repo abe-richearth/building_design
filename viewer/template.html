@@ -133,6 +133,13 @@ __PRESETS__
             <button class="btn" data-cut="31" data-lbl="1">Room labels</button>
           </div>
         </div>
+        <div>
+          <h2>Look</h2>
+          <div class="btns" id="looks">
+            <button class="btn" data-look="render">Rendered</button>
+            <button class="btn" data-look="diagram">Diagram</button>
+          </div>
+        </div>
         <div class="cut">
           <h2><label for="cutr">Section cut height</label></h2>
           <input type="range" id="cutr" min="1" max="31" step="0.25" value="31">
@@ -188,6 +195,7 @@ __PRESETS__
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 <script>
 const DATA = __DATA__;
 
@@ -222,7 +230,8 @@ const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI;   // free to swing below horizontal and look up
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d4ca, 0.75));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d4ca, 0.75);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 0.75);
 sun.position.set(-40, 70, 35);           // from the southwest, high
 sun.castShadow = true;
@@ -237,7 +246,7 @@ const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 31);
 const nsPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e4);
 const groups = {}, mats = {};
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x2a2f38, transparent: true, opacity: 0.55, clippingPlanes: [cutPlane, nsPlane] });
-const pickables = [];
+const pickables = [], edgeObjs = [];
 const NO_EDGES = new Set(['Scale-Figure', 'Site', 'Walls-Ext-Sheathing', 'Walls-Ext-Cellulose', 'Walls-Ext-Drywall', 'Walls-Interior', 'Floors', 'Slab']);
 
 for (const [name, L] of Object.entries(DATA.layers)) {
@@ -270,9 +279,211 @@ for (const o of DATA.objects) {
   if (opaque && !NO_EDGES.has(o.l)) {
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edgeMat);
     e.raycast = () => {};
-    groups[o.l].add(e);
+    groups[o.l].add(e); edgeObjs.push(e);
   }
 }
+
+// ---------- rendered look: procedural materials ----------
+let seed = 7;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+// texture u runs along the grain / boards / seams' perpendicular; see addUV
+function grain(g, w, h, dark, n, amp) {
+  for (let i = 0; i < n; i++) {
+    const y0 = rnd() * h, a = 0.025 + rnd() * amp, wav = 1 + rnd() * 4, ph = rnd() * 6;
+    g.strokeStyle = `rgba(${dark},${a.toFixed(3)})`; g.lineWidth = 0.6 + rnd() * 2.2;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 16) g.lineTo(x, y0 + Math.sin(x / w * Math.PI * 2 * wav + ph) * (1 + rnd() * 1.5));
+    g.stroke();
+  }
+}
+function woodTex(base, dark, n = 160, amp = 0.12) {
+  return canvasTex(1024, 256, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h); grain(g, w, h, dark, n, amp);
+    for (let k = 0; k < 2; k++) {               // a couple of small knots
+      const x = rnd() * w, y = rnd() * h;
+      const r = g.createRadialGradient(x, y, 0, x, y, 9);
+      r.addColorStop(0, `rgba(${dark},0.55)`); r.addColorStop(1, `rgba(${dark},0)`);
+      g.fillStyle = r; g.beginPath(); g.ellipse(x, y, 16, 7, 0, 0, Math.PI * 2); g.fill();
+    }
+  });
+}
+function plankTex() {   // 8' x 2'-6" tile: six 5" oak planks, staggered butt joints
+  return canvasTex(1024, 320, (g, w, h) => {
+    g.fillStyle = '#b48a5c'; g.fillRect(0, 0, w, h);
+    const ph = h / 6;
+    for (let r = 0; r < 6; r++) {
+      g.fillStyle = `rgba(${rnd() < 0.5 ? '90,60,30' : '230,200,160'},${(rnd() * 0.12).toFixed(3)})`;
+      g.fillRect(0, r * ph, w, ph);
+    }
+    grain(g, w, h, '80,50,25', 220, 0.10);
+    g.fillStyle = 'rgba(60,38,20,0.55)';
+    for (let r = 0; r < 6; r++) {
+      g.fillRect(0, r * ph, w, 1.5);
+      const x = rnd() * w; g.fillRect(x, r * ph, 1.5, ph);
+    }
+  });
+}
+function tgTex() {   // white-painted 2x6 T&G: one board per tile across, V-groove at the edge
+  return canvasTex(512, 64, (g, w, h) => {
+    g.fillStyle = '#eeebe4'; g.fillRect(0, 0, w, h);
+    grain(g, w, h, '140,130,110', 16, 0.04);
+    g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(0, 0, w, 2);
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 2, w, 1);
+  });
+}
+function paintTex(base, n = 2500, a = 0.035) {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 1.5})`;
+      g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+  });
+}
+function sidingTex(base) {   // board and batten: tile 8' (u, vertical) x 1' (v): one batten
+  return canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    grain(g, w, h, '120,110,95', 30, 0.05);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, w, 9);     // batten face
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 9, w, 4);           // its shadow
+  });
+}
+function seamTex() {   // standing seam metal, 16" panels: seam lines along v
+  return canvasTex(128, 512, (g, w, h) => {
+    g.fillStyle = '#4a4f55'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(255,255,255,${(rnd() * 0.025).toFixed(3)})`;
+      g.fillRect(rnd() * w, rnd() * h, 2, 10);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, 3, h);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(3, 0, 3, h);
+  });
+}
+function speckTex(base, n, cols, size, w = 512) {
+  return canvasTex(w, w, (g) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+      g.fillRect(rnd() * w, rnd() * w, size * (0.5 + rnd()), size * (0.5 + rnd()) * (cols.length > 3 ? 3 : 1));
+    }
+  });
+}
+const LOOK = {
+  'Site':   { map: () => speckTex('#7d9a5a', 26000, ['rgba(60,90,40,.5)', 'rgba(140,170,90,.45)', 'rgba(95,120,60,.5)', 'rgba(170,180,110,.3)'], 1.6), su: 10, sv: 10, rough: 1 },
+  'Slab':   { map: () => speckTex('#a3a29d', 16000, ['rgba(60,60,60,.18)', 'rgba(255,255,255,.18)', 'rgba(120,110,100,.2)'], 1.4), su: 6, sv: 6, rough: 0.9 },
+  'Walls-Ext-Sheathing': { map: () => sidingTex('#d9d3c4'), dir: 'up', su: 8, sv: 1, rough: 0.8 },
+  'Walls-Shed': { map: () => sidingTex('#c9bfa9'), dir: 'up', su: 8, sv: 1, rough: 0.85 },
+  'Walls-Ext-Cellulose': { map: () => speckTex('#b3a994', 30000, ['rgba(90,80,60,.35)', 'rgba(220,210,190,.4)'], 1.5, 256), su: 2, sv: 2, rough: 1 },
+  'Walls-Ext-Framing': { map: () => woodTex('#d9b98a', '150,110,60', 70, 0.10), su: 4, sv: 0.6, rough: 0.8 },
+  'Roof-Framing-Concealed': { map: () => woodTex('#d9b98a', '150,110,60', 70, 0.10), su: 4, sv: 0.6, rough: 0.8 },
+  'Walls-Ext-Drywall': { map: () => paintTex('#f4f2ec'), su: 4, sv: 4, rough: 0.92 },
+  'Walls-Interior': { map: () => paintTex('#f2f0ea'), su: 4, sv: 4, rough: 0.92 },
+  'Finish-Studio-Walls': { map: () => paintTex('#d1b48b'), su: 4, sv: 4, rough: 0.9 },
+  'Finish-Studio-Ceiling': { map: tgTex, su: 6, sv: 5.125 / 12, rough: 0.85 },
+  'Floors': { map: plankTex, su: 8, sv: 2.5, rough: 0.6 },
+  'Roof':   { map: seamTex, dir: 'level', su: 16 / 12, sv: 6, rough: 0.62, metal: 0.2 },
+  'Exposed-Framing': { map: () => woodTex('#a8723f', '80,45,20', 190, 0.16), su: 6, sv: 1.2, rough: 0.7 },
+  'Stair':  { map: () => woodTex('#b8895a', '95,60,30', 150, 0.12), su: 4, sv: 1, rough: 0.6 },
+  'Doors':  { map: () => woodTex('#8a5e3b', '60,35,18', 150, 0.14), dir: 'up', su: 7, sv: 1.5, rough: 0.6 },
+  'Studio-Equipment': { rough: 0.5, metal: 0.35 },
+  'ADU-Furniture': { rough: 1 },
+  'ADU-Piano': { rough: 0.15, metal: 0.1 },
+  'Glazing': { glass: true },
+  'Scale-Figure': { rough: 0.7 },
+};
+const rmats = {};
+for (const [name, L] of Object.entries(DATA.layers)) {
+  const cfg = LOOK[name] || {};
+  const base = mats[name];
+  const m = new THREE.MeshStandardMaterial({
+    color: cfg.map ? 0xffffff : new THREE.Color(L.color).convertSRGBToLinear(),
+    roughness: cfg.rough ?? 0.85, metalness: cfg.metal ?? 0, side: THREE.DoubleSide, envMapIntensity: 0.5,
+    transparent: base.transparent, opacity: base.opacity, depthWrite: base.depthWrite,
+    clippingPlanes: base.clippingPlanes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  if (cfg.glass) Object.assign(m, { color: new THREE.Color(0x7f98a6).convertSRGBToLinear(), roughness: 0.05, metalness: 0, opacity: 0.2, envMapIntensity: 0.8 });
+  if (cfg.metal) m.envMapIntensity = 0.6;
+  m.userData.cfg = cfg;
+  rmats[name] = m;
+}
+let texReady = false;
+function ensureTextures() {
+  if (texReady) return; texReady = true;
+  for (const [name, m] of Object.entries(rmats)) if (m.userData.cfg.map) m.map = m.userData.cfg.map();
+}
+// texture coordinates, per mesh, in feet: u along the member's long axis (or
+// straight up for siding and doors), v across it on each face
+function principal(pos) {
+  const n = pos.count, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) c.add(v.fromBufferAttribute(pos, i));
+  c.divideScalar(n);
+  const C = [0, 0, 0, 0, 0, 0];   // xx xy xz yy yz zz
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(pos, i).sub(c);
+    C[0] += v.x * v.x; C[1] += v.x * v.y; C[2] += v.x * v.z; C[3] += v.y * v.y; C[4] += v.y * v.z; C[5] += v.z * v.z;
+  }
+  let d = new THREE.Vector3(1, 0.3, 0.2);
+  for (let k = 0; k < 30; k++) {
+    d.set(C[0] * d.x + C[1] * d.y + C[2] * d.z, C[1] * d.x + C[3] * d.y + C[4] * d.z, C[2] * d.x + C[4] * d.y + C[5] * d.z);
+    if (d.lengthSq() < 1e-12) { d.set(1, 0, 0); break; }
+    d.normalize();
+  }
+  return d;
+}
+function addUV(mesh) {
+  const g = mesh.geometry, cfg = rmats[mesh.userData.layer].userData.cfg;
+  if (g.attributes.uv || !cfg.map) return;
+  const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count;
+  const up = new THREE.Vector3(0, 1, 0);
+  const d = cfg.dir === 'up' ? up : cfg.dir === 'level' ? null : principal(pos);
+  const uv = new Float32Array(n * 2), p = new THREE.Vector3(), nn = new THREE.Vector3(), t = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, i); nn.fromBufferAttribute(nor, i);
+    if (d) t.copy(d).addScaledVector(nn, -d.dot(nn));
+    else t.crossVectors(up, nn);         // level line across the face: seams run down the slope
+    if (t.lengthSq() < 0.05) {           // face square to the grain: use the axis least aligned with it
+      const ax = Math.abs(nn.x) < 0.6 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+      t.copy(ax).addScaledVector(nn, -ax.dot(nn));
+    }
+    t.normalize(); b.crossVectors(nn, t);
+    uv[2 * i] = p.dot(t) / cfg.su; uv[2 * i + 1] = p.dot(b) / cfg.sv;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+let envTex = null, rendered = false;
+const lookBtns = document.querySelectorAll('#looks .btn');
+function setStyle(r) {
+  rendered = r;
+  if (r) {
+    ensureTextures();
+    if (!envTex && THREE.RoomEnvironment) {
+      const pm = new THREE.PMREMGenerator(renderer);
+      envTex = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    }
+  }
+  renderer.outputEncoding = r ? THREE.sRGBEncoding : THREE.LinearEncoding;
+  renderer.toneMapping = r ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  scene.environment = r ? envTex : null;
+  hemi.intensity = r ? 0.3 : 0.75;
+  sun.intensity = r ? 2.0 : 0.75;
+  for (const m of pickables) { if (r) addUV(m); m.material = (r ? rmats : mats)[m.userData.layer]; }
+  for (const gp of Object.values(groups)) gp.children.forEach(c => { if (c.isMesh && c.userData.layer === 'Site') { if (r) addUV(c); c.material = (r ? rmats : mats).Site; } });
+  for (const e of edgeObjs) e.visible = !r;
+  [...Object.values(mats), ...Object.values(rmats)].forEach(m => { m.needsUpdate = true; });
+  lookBtns.forEach(b => b.classList.toggle('on', (b.dataset.look === 'render') === r));
+  try { localStorage.setItem('psadu-look', r ? 'render' : 'diagram'); } catch (e) {}
+}
+lookBtns.forEach(b => b.addEventListener('click', () => setStyle(b.dataset.look === 'render')));
 
 // ---------- theme ----------
 function applyTheme() {
@@ -497,6 +708,9 @@ function resize() {
 new ResizeObserver(resize).observe(stage);
 document.querySelectorAll('#cams .btn[data-cam]').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
 setCam('sw'); setCut(31); hintEl.textContent = HINT_ORBIT;
+let look0 = 'render';
+try { look0 = localStorage.getItem('psadu-look') || look0; } catch (e) {}
+setStyle(look0 !== 'diagram');
 (function loop(now) {
   requestAnimationFrame(loop);
   now = now || performance.now();
