@@ -5,8 +5,9 @@ face north and south. The north gable is glazed for studio north light; the
 south gable has loading doors and a hoist beam for getting the press upstairs.
 A shed dormer on the east roof starts at the ridge and lifts the east side of
 the studio, with its face wall set 2' back from the east wall on the main roof.
-A full-width 25' x 12' storage shed runs along the north wall under a lean-to
-roof. The studio is reached through it: a stair starts in the shed and climbs
+A full-width 25' x 12' storage shed runs along the north wall under a 7:12
+gable roof like the studio's, with a shed dormer on its east slope over the
+stair. The studio is reached through it: a stair starts in the shed and climbs
 south along its east wall, through a door in the building's north wall onto a
 landing, then turns and climbs west along the north wall, over the ADU's
 mechanical room, to the studio floor.
@@ -90,10 +91,15 @@ MECH_WALL = STAIR_YS - INT_WALL        # ADU / mech room + stair wall (south fac
 SHED_X = (0.0, LENGTH)                  # full width of the building
 SHED_W = SHED_X[1] - SHED_X[0]
 SHED_DEPTH = 12.0                       # north-south
-SHED_CLEAR = 7.0                        # clear height at the north wall
-SHED_HIGH = 11.25                       # clear height against the studio wall, under its windows
+SHED_CLEAR = 7.0                        # wall height (clear inside); more toward the ridge
 SHED_WALL = 0.5                         # 2x6 framing and siding, unheated
-SHED_PITCH = (SHED_HIGH - SHED_CLEAR) / (SHED_DEPTH - SHED_WALL)   # lean-to, rising south
+SHED_PITCH = PITCH                      # 7:12, matching the studio roof; ridge runs north-south
+# Shed dormer on the east slope, over the studio stair: its roof falls east at
+# 2:12 from where it meets the gable slope, high enough to clear the stair and
+# the door at its landing, and low enough to stay under the studio's north window.
+SHED_DORMER_Z = 11.0                    # underside of the dormer roof at the east wall (inside face)
+SHED_DORMER_PITCH = 2 / 12
+SHED_DORMER_Y1 = DEPTH + 6.0            # its north cheek (inside face), past the bottom of the stair
 SHED_ROOF_THICK = 0.6
 SHED_OVERHANG = 1.0
 PLAN_EXTRA_NORTH = SHED_DEPTH + 5.0     # plans reach far enough north to show it and its door swings
@@ -171,8 +177,6 @@ def build():
         O(21, 24, LANDING_Z, LANDING_Z + DOOR_H, "door", "-b",
           name="Studio door (from the shed stair, at the landing)"),
         O(2.5, 7, u + 3.0, u + 5.25, name="Studio north window 1"),       # sills raised to clear the shed roof
-        O(11.0, 14.25, u + 3.5, u + 5.25, name="Studio north window 2"),
-        O(16, 19.5, u + 3.5, u + 5.25, name="Stair window (upper)"),
         O(21.25, 23.75, u + 3.0, u + 5.25, name="Studio north window 3"),   # clears the shed roof
     ]
     west = [
@@ -457,32 +461,74 @@ SHED_DOORS_X = 10.0                     # centre of the shed's double doors
 
 
 def shed():
-    """Unheated storage shed across the whole north wall: 2x6 walls, a lean-to
-    roof rising from 7' at its north wall to just under the studio's north
-    windows, a pair of 4' doors and the studio's own door in its north wall.
-    The studio stair starts inside it, along the east wall."""
+    """Unheated storage shed across the whole north wall: 2x6 walls 7' clear, a
+    7:12 gable roof with its ridge running north-south like the studio's, a
+    pair of 4' doors and the studio's own door in the north gable end. The
+    studio stair starts inside it along the east wall, under a shed dormer."""
     E = []
     D = DEPTH
     x0, x1 = SHED_X
+    xm = (x0 + x1) / 2
     yn = D + SHED_DEPTH                          # outside face of the shed's north wall
     t, w, g = SHED_ROOF_THICK, SHED_WALL, "ground"
-    under = lambda y: SHED_CLEAR + SHED_PITCH * (yn - w - y)   # noqa: E731  roof underside
+    under = lambda x: SHED_CLEAR + SHED_PITCH * (SHED_W / 2 - abs(x - xm))   # noqa: E731
+    ridge = under(xm)
 
     E.append(box("Shed slab", "Slab", x0, D, -0.5, x1, yn, 0, level=g))
-    for nm, xa in (("Shed west wall", x0), ("Shed east wall", x1 - w)):
-        E.append(prism(nm, "Walls-Shed", [(xa, D, 0), (xa, yn - w, 0), (xa, yn - w, under(yn - w)),
-                                          (xa, D, under(D))], (w, 0, 0), level=g))
+    E.append(box("Shed west wall", "Walls-Shed", x0, D, 0, x0 + w, yn - w, SHED_CLEAR, level=g))
+    E.append(box("Shed east wall", "Walls-Shed", x1 - w, D, 0, x1, yn - w, SHED_CLEAR, level=g))
     E += wall("Shed north wall", "Walls-Shed", "x", x0, x1, yn - w, yn, 0, SHED_CLEAR,
               [O(SHED_DOORS_X - 4, SHED_DOORS_X + 4, 0, DOOR_H, "door", "+d",
                  name="Shed doors (pair of 4', 6'-8\" tall)"),
                O(21.0, 24.0, 0, DOOR_H, "door", "+b", name="Studio entry door (into the shed)")],
               level=g)
+    E.append(prism("Shed north gable", "Walls-Shed",
+                   [(x0, yn - w, SHED_CLEAR), (x1, yn - w, SHED_CLEAR), (xm, yn - w, ridge)],
+                   (0, w, 0), level=g))
     yb = yn + SHED_OVERHANG
     oh = SHED_OVERHANG
-    E.append(prism(f"Shed roof (lean-to, {SHED_PITCH * 12:.1f}:12)", "Roof",
-                   [(x0 - oh, D, under(D)), (x0 - oh, yb, under(yb)), (x0 - oh, yb, under(yb) + t),
-                    (x0 - oh, D, under(D) + t)], (x1 - x0 + 2 * oh, 0, 0)))
+    # west slope, full length
+    xe = x0 - oh
+    E.append(prism("Shed roof, west slope (7:12)", "Roof",
+                   [(xe, D, under(xe)), (xm, D, ridge), (xm, D, ridge + t), (xe, D, under(xe) + t)],
+                   (0, yb - D, 0)))
+    # east slope: full north of the dormer, ridge-to-dormer beside it
+    yc = SHED_DORMER_Y1 + w                       # outside face of the dormer's north cheek
+    xe = x1 + oh
+    E.append(prism("Shed roof, east slope (7:12)", "Roof",
+                   [(xe, yc, under(xe)), (xm, yc, ridge), (xm, yc, ridge + t), (xe, yc, under(xe) + t)],
+                   (0, yb - yc, 0)))
+    xj, zj = SHED_DORMER_X, under(SHED_DORMER_X)
+    E.append(prism("Shed roof, east slope beside the dormer", "Roof",
+                   [(xj, D, zj), (xm, D, ridge), (xm, D, ridge + t), (xj, D, zj + t)], (0, yc - D, 0)))
+    # the dormer: raised east wall, north cheek and a 2:12 roof
+    E.append(box("Shed dormer east wall", "Walls-Shed", x1 - w, D, SHED_CLEAR, x1, yc,
+                 shed_dormer(x1), level=g))
+    E.append(prism("Shed dormer north cheek", "Walls-Shed",
+                   [(xj, SHED_DORMER_Y1, zj), (x1, SHED_DORMER_Y1, SHED_CLEAR),
+                    (x1, SHED_DORMER_Y1, shed_dormer(x1))], (0, w, 0), level=g))
+    xd = x1 + 0.75
+    E.append(prism("Shed dormer roof (2:12, metal)", "Roof",
+                   [(xj, D, zj), (xd, D, shed_dormer(xd)), (xd, D, shed_dormer(xd) + t),
+                    (xj, D, zj + t)], (0, yc + 0.5 - D, 0)))
     return E
+
+
+def shed_dormer(x):
+    """Underside of the shed dormer roof at x."""
+    return SHED_DORMER_Z + SHED_DORMER_PITCH * (LENGTH - SHED_WALL - x)
+
+
+def _shed_dormer_x():
+    """Where the dormer roof meets the shed's east slope (both undersides)."""
+    xm = (SHED_X[0] + SHED_X[1]) / 2
+    # SHED_CLEAR + PITCH * (x1 - x) == SHED_DORMER_Z + DP * (x1 - w - x), solved for x
+    x1, w = SHED_X[1], SHED_WALL
+    d = (SHED_DORMER_Z - SHED_CLEAR - SHED_DORMER_PITCH * w) / (SHED_PITCH - SHED_DORMER_PITCH)
+    return max(xm, x1 - d)
+
+
+SHED_DORMER_X = _shed_dormer_x()
 
 
 T_AND_G_FACE = 5.125 / 12   # exposed face of a 2x6 tongue-and-groove board
@@ -647,8 +693,8 @@ def summary():
         "roof_pitch": f"{int(PITCH * 12)}:12",
         "shed": f"{SHED_X[1] - SHED_X[0]:g}' E-W x {SHED_DEPTH:g}' N-S",
         "shed_clear": SHED_CLEAR,
-        "shed_high": SHED_HIGH,
-        "shed_pitch": f"{SHED_PITCH * 12:.1f}:12",
+        "shed_ridge": SHED_CLEAR + SHED_PITCH * SHED_W / 2,
+        "shed_dormer": SHED_DORMER_Z,
         "dormer_width": DORMER_W,
         "dormer_pitch": f"{int(DORMER_PITCH * 12)}:12",
         "dormer_setback": DORMER_SETBACK,
@@ -689,15 +735,19 @@ def brief():
   of four clerestory windows (about {s['dormer_glass'] * 12:.0f}&quot; of glass) for morning
   light. East of it, the main roof slopes down to the
   {s['plain_east_height']:g} ft east wall.</p>
-  <p>A {s['shed']} storage shed runs the full width of the north wall. Its lean-to roof rises
-  at {s['shed_pitch']} from {s['shed_clear']:g} ft at its north wall to {s['shed_high']:g} ft
-  against the studio wall, just under the studio's north window sills. A pair of 4' doors and the
-  studio's own 3' door open in its north wall.</p>
+  <p>A {s['shed']} storage shed runs the full width of the north wall, with
+  {s['shed_clear']:g} ft walls and a {s['roof_pitch']} gable roof that matches the studio's, its
+  ridge also running north-south. A pair of 4' doors and the studio's own 3' door open in its
+  north gable end. Over the stair, a shed dormer lifts the east slope to
+  {s['shed_dormer']:g} ft at the east wall, falling at 2:12, so the stair and the door at its
+  landing have full headroom. The shed ridge covers the middle of the studio's north wall, so the
+  studio's north light there comes from the high glass in its gable, above the shed ridge; the
+  north windows at the west end and over the stair landing stay.</p>
   <p>The studio is reached through the shed. Just inside the studio door, a stair climbs south
   along the shed's east wall ({RISERS_1} risers, with a 36&quot; guard on its open side), passes
   through a door in the building's north wall at {LANDING_Z:.1f} ft, and lands in the north-east
   corner. It then turns and climbs west along the north wall ({RISERS - RISERS_1} risers) to the
-  studio floor. The shed roof rises as the stair does, so there is headroom all the way, and the
+  studio floor. The dormer gives headroom all the way, and the
   door at the landing is the line between the unheated shed and the studio. The stair never
   connects to the ADU. Upstairs, a 42&quot; guard runs along the open stair and landing.</p>
   <p>Under the landing and the upper flight, the ADU's mechanical room runs the full width of the
@@ -714,7 +764,7 @@ def brief():
   <table>
     <tr><td>Footprint</td><td class="n">{s['footprint']}</td></tr>
     <tr><td>Storage shed (north side)</td><td class="n">{s['shed']}</td></tr>
-    <tr><td>Shed height: north wall / at studio wall</td><td class="n">{s['shed_clear']:g} ft / {s['shed_high']:g} ft</td></tr>
+    <tr><td>Shed height: walls / under ridge</td><td class="n">{s['shed_clear']:g} ft / {s['shed_ridge']:.2f} ft</td></tr>
     <tr><td>Gross area per floor</td><td class="n">{s['gross_per_floor']:,.0f} sf</td></tr>
     <tr><td>ADU (gross)</td><td class="n">{s['adu_gross']:,.0f} sf</td></tr>
     <tr><td>Studio (gross, incl. stair opening)</td><td class="n">{s['studio_gross']:,.0f} sf</td></tr>
